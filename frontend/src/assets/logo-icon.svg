@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="sn-grad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+  </defs>
+  <!-- House roof & walls -->
+  <path d="M10 28L32 10L54 28V52C54 53.6569 52.6569 55 51 55H13C11.3431 55 10 53.6569 10 52V28Z" fill="#F8FAFC" stroke="#0F172A" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Shield protection element -->
+  <path d="M32 20L44 25V35C44 42.5 38.8 48.8 32 51C25.2 48.8 20 42.5 20 35V25L32 20Z" fill="url(#sn-grad)"/>
+  <!-- Document / page inside shield -->
+  <path d="M27 28H34L37 31V41H27V28Z" fill="#FFFFFF"/>
+  <path d="M34 28V31H37" stroke="#6366F1" stroke-width="1.5" stroke-linejoin="round"/>
+  <line x1="29.5" y1="34.5" x2="34.5" y2="34.5" stroke="#6366F1" stroke-width="1.5" stroke-linecap="round"/>
+  <line x1="29.5" y1="37.5" x2="33.5" y2="37.5" stroke="#6366F1" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

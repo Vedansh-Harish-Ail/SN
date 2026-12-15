@@ -1,0 +1,416 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Documents — Swami Nilaya</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary-indigo': '#6366F1',
+        'secondary-blue': '#3B82F6',
+        'dark-navy': '#0F172A',
+        'background-slate': '#F8FAFC',
+        'surface-white': '#FFFFFF',
+        'success-green': '#16A34A',
+        'border-light': '#E2E8F0',
+        'light-primary': '#4F46E5',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#EEF2FF',
+        'light-on-primary-container': '#312E81',
+        'light-secondary': '#2563EB',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EFF6FF',
+        'light-on-secondary-container': '#1E3A8A',
+        'light-success': '#15803D',
+        'light-on-success': '#FFFFFF',
+        'light-success-container': '#DCFCE7',
+        'light-on-success-container': '#14532D',
+        'light-warning': '#B45309',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FEF3C7',
+        'light-on-warning-container': '#78350F',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#7F1D1D',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface': '#0F172A',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'dark-primary': '#818CF8',
+        'dark-on-primary': '#0F172A',
+        'dark-primary-container': '#312E81',
+        'dark-on-primary-container': '#E0E7FF',
+        'dark-secondary': '#60A5FA',
+        'dark-on-secondary': '#0F172A',
+        'dark-secondary-container': '#1E3A8A',
+        'dark-on-secondary-container': '#DBEAFE',
+        'dark-success': '#4ADE80',
+        'dark-on-success': '#052E16',
+        'dark-success-container': '#14532D',
+        'dark-on-success-container': '#DCFCE7',
+        'dark-warning': '#FBBF24',
+        'dark-on-warning': '#451A03',
+        'dark-warning-container': '#78350F',
+        'dark-on-warning-container': '#FEF3C7',
+        'dark-error': '#F87171',
+        'dark-on-error': '#450A0A',
+        'dark-error-container': '#7F1D1D',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface': '#F8FAFC',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Left Sidebar Navigation -->
+  <aside class="w-[280px] shrink-0 bg-light-surface border-r border-light-outline-variant min-h-[1024px] flex flex-col justify-between p-6" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="flex flex-col gap-8">
+      <!-- Brand Logo -->
+      <a href="#top" class="flex items-center gap-3.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-md">
+        <svg width="44" height="44" viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="shrink-0">
+          <rect width="56" height="56" rx="14" fill="#EEF2FF"></rect>
+          <path d="M28 8L10 21V31C10 40.5 17.8 47.4 28 50C38.2 47.4 46 40.5 46 31V21L28 8Z" fill="#4F46E5"></path>
+          <path d="M28 8L10 21L13.5 23.5L28 13L42.5 23.5L46 21L28 8Z" fill="#6366F1"></path>
+          <path d="M21 22H30L35 27V39C35 40.1 34.1 41 33 41H21C19.9 41 19 40.1 19 39V24C19 22.9 19.9 22 21 22Z" fill="#FFFFFF"></path>
+          <rect x="23" y="30" width="8" height="2.2" rx="1.1" fill="#4F46E5"></rect>
+          <rect x="23" y="34.5" width="6" height="2.2" rx="1.1" fill="#3B82F6"></rect>
+        </svg>
+        <div class="flex flex-col">
+          <span data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface leading-tight">Swami Nilaya</span>
+          <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Family Vault</span>
+        </div>
+      </a>
+
+      <!-- Connection Status -->
+      <div>
+        <!-- COMPONENT: badge-success -->
+        <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>
+          <span data-design-text-token="label-sm">Online — Vault Ready</span>
+        </span>
+      </div>
+
+      <!-- Primary Navigation (3 Destinations Only) -->
+      <nav aria-label="Primary" class="flex flex-col gap-2">
+        <a href="#my-documents" aria-current="page" class="flex items-center gap-3.5 min-h-14 px-4 py-3 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg shadow-sm">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">folder_open</span>
+          <span data-design-text-token="label-lg">My Documents</span>
+        </a>
+        <a href="#family-shared" class="flex items-center gap-3.5 min-h-14 px-4 py-3 rounded-md text-light-on-surface hover:bg-light-surface-container font-label text-label-lg transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant" aria-hidden="true">group</span>
+          <span data-design-text-token="label-lg">Family Shared</span>
+        </a>
+        <a href="#upload" class="flex items-center gap-3.5 min-h-14 px-4 py-3 rounded-md text-light-on-surface hover:bg-light-surface-container font-label text-label-lg transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant" aria-hidden="true">upload_file</span>
+          <span data-design-text-token="label-lg">Upload Document</span>
+        </a>
+      </nav>
+    </div>
+
+    <!-- User Profile & Logout -->
+    <div class="pt-6 border-t border-light-outline-variant flex flex-col gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-headline text-title-md shrink-0">
+          RR
+        </div>
+        <div class="min-w-0">
+          <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Ramesh Rao</p>
+          <p data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Family Member</p>
+        </div>
+      </div>
+      <button type="button" class="inline-flex items-center justify-center gap-2.5 w-full min-h-[48px] px-4 py-2.5 rounded-md bg-light-surface border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container font-label text-label-md transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+        <span data-design-text-token="label-md">Log Out</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content Area -->
+  <main id="top" class="flex-1 min-w-0 p-10">
+    <div class="max-w-[1040px] mx-auto flex flex-col gap-8">
+
+      <!-- Page Header + Primary Upload CTA -->
+      <header class="flex flex-wrap items-center justify-between gap-6">
+        <div class="flex flex-col gap-1.5">
+          <!-- COMPONENT: typography-display -->
+          <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">My Documents</h1>
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant">All your personal documents in one place.</p>
+        </div>
+
+        <!-- COMPONENT: button-with-icon -->
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-3 min-h-14 px-6 py-3 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg shadow-sm hover:bg-primary-indigo focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change whitespace-nowrap shrink-0">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">upload_file</span>
+          <span data-design-text-token="label-lg">Upload Document</span>
+        </button>
+      </header>
+
+      <!-- Private vs Family Shared Switcher -->
+      <div class="flex flex-wrap items-center justify-between gap-4 bg-light-surface p-2 rounded-lg border border-light-outline-variant shadow-sm">
+        <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Document space">
+          <button type="button" role="tab" aria-selected="true" class="inline-flex items-center gap-2.5 min-h-12 px-5 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">lock</span>
+            <span data-design-text-token="label-lg">My Documents</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-light-surface text-light-primary font-label text-label-sm tabular-nums">18</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="inline-flex items-center gap-2.5 min-h-12 px-5 py-2.5 rounded-md text-light-on-surface hover:bg-light-surface-container font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[22px] text-light-secondary" aria-hidden="true">group</span>
+            <span data-design-text-token="label-lg">Family Shared</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm tabular-nums">9</span>
+          </button>
+        </div>
+        <span data-design-text-token="body-md" class="px-3 font-body text-body-md text-light-on-surface-variant flex items-center gap-2">
+          <span class="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">shield</span>
+          Only you can open these private files
+        </span>
+      </div>
+
+      <!-- Search & Filter Bar -->
+      <section aria-label="Search and filter documents" class="flex flex-wrap items-end gap-4">
+        <!-- COMPONENT: input-field-icon -->
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex-1 min-w-[280px] flex flex-col gap-2">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Find a Document</span>
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant absolute left-4 pointer-events-none" aria-hidden="true">search</span>
+            <input type="search" placeholder="Type a name like Aadhaar, Passport, or Medical..." class="w-full min-h-14 pl-12 pr-4 py-3 rounded-md bg-light-surface border-2 border-light-outline-variant text-body-lg text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-0">
+          </div>
+        </label>
+
+        <label class="w-[220px] flex flex-col gap-2">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Sort By</span>
+          <select class="w-full min-h-14 px-4 py-3 rounded-md bg-light-surface border-2 border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:ring-0">
+            <option>Newest First</option>
+            <option>Name (A to Z)</option>
+          </select>
+        </label>
+      </section>
+
+      <!-- Document Categories Grid -->
+      <section aria-labelledby="categories-heading" class="flex flex-col gap-5">
+        <div class="flex items-center justify-between gap-4">
+          <h2 id="categories-heading" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Browse by Category</h2>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Tap any folder to view your documents</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+          <!-- Category 1: Identity -->
+          <a href="#identity" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface rounded-lg border-2 border-light-outline-variant p-6 shadow-sm hover:border-light-primary hover:bg-light-primary-container/30 transition-colors duration-state-change flex items-center gap-4 h-full">
+            <div class="w-14 h-14 rounded-lg bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[32px]" aria-hidden="true">badge</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Identity Documents</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">4 documents</p>
+            </div>
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <!-- Category 2: Education -->
+          <a href="#education" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface rounded-lg border-2 border-light-outline-variant p-6 shadow-sm hover:border-light-primary hover:bg-light-primary-container/30 transition-colors duration-state-change flex items-center gap-4 h-full">
+            <div class="w-14 h-14 rounded-lg bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[32px]" aria-hidden="true">school</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Education Documents</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">2 documents</p>
+            </div>
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <!-- Category 3: Medical -->
+          <a href="#medical" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface rounded-lg border-2 border-light-outline-variant p-6 shadow-sm hover:border-light-primary hover:bg-light-primary-container/30 transition-colors duration-state-change flex items-center gap-4 h-full">
+            <div class="w-14 h-14 rounded-lg bg-light-success-container text-light-on-success-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[32px]" aria-hidden="true">medical_information</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Medical Documents</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">5 documents</p>
+            </div>
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <!-- Category 4: Financial -->
+          <a href="#financial" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface rounded-lg border-2 border-light-outline-variant p-6 shadow-sm hover:border-light-primary hover:bg-light-primary-container/30 transition-colors duration-state-change flex items-center gap-4 h-full">
+            <div class="w-14 h-14 rounded-lg bg-light-warning-container text-light-on-warning-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[32px]" aria-hidden="true">account_balance</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Financial Documents</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">3 documents</p>
+            </div>
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <!-- Category 5: Property -->
+          <a href="#property" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface rounded-lg border-2 border-light-outline-variant p-6 shadow-sm hover:border-light-primary hover:bg-light-primary-container/30 transition-colors duration-state-change flex items-center gap-4 h-full">
+            <div class="w-14 h-14 rounded-lg bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[32px]" aria-hidden="true">home_work</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Property Documents</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">2 documents</p>
+            </div>
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <!-- Category 6: Insurance -->
+          <a href="#insurance" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface rounded-lg border-2 border-light-outline-variant p-6 shadow-sm hover:border-light-primary hover:bg-light-primary-container/30 transition-colors duration-state-change flex items-center gap-4 h-full">
+            <div class="w-14 h-14 rounded-lg bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[32px]" aria-hidden="true">verified_user</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Insurance Documents</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">1 document</p>
+            </div>
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <!-- Category 7: Other -->
+          <a href="#other" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface rounded-lg border-2 border-light-outline-variant p-6 shadow-sm hover:border-light-primary hover:bg-light-primary-container/30 transition-colors duration-state-change flex items-center gap-4 h-full">
+            <div class="w-14 h-14 rounded-lg bg-light-surface-container text-light-on-surface flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[32px]" aria-hidden="true">folder</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Other Documents</h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">1 document</p>
+            </div>
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Recent Documents List -->
+      <section aria-labelledby="recent-heading" class="flex flex-col gap-5">
+        <h2 id="recent-heading" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Recently Opened Documents</h2>
+
+        <div class="flex flex-col gap-4">
+          <!-- Document Row 1 -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface rounded-lg border border-light-outline-variant p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="w-12 h-12 rounded-md bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[28px]" aria-hidden="true">picture_as_pdf</span>
+              </div>
+              <div class="flex flex-col gap-1">
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Aadhaar Card.pdf</h3>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">Identity Documents • PDF • Uploaded 14 Dec 2026</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-4">
+              <span data-design-text-token="label-sm" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">offline_pin</span>
+                Available Offline
+              </span>
+              <button type="button" class="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-primary-indigo transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">Open</span>
+              </button>
+            </div>
+          </article>
+
+          <!-- Document Row 2 -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface rounded-lg border border-light-outline-variant p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="w-12 h-12 rounded-md bg-light-success-container text-light-on-success-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[28px]" aria-hidden="true">picture_as_pdf</span>
+              </div>
+              <div class="flex flex-col gap-1">
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Medical Report.pdf</h3>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">Medical Documents • PDF • Uploaded 05 Dec 2026</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-4">
+              <span data-design-text-token="label-sm" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">cloud</span>
+                Online Only
+              </span>
+              <button type="button" class="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-primary-indigo transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">Open</span>
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+
+
+</body></html>

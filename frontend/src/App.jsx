@@ -1,0 +1,1363 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Show,
+  SignIn,
+  UserButton,
+  useAuth,
+  useClerk,
+  useUser,
+} from "@clerk/react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  CheckCircle2,
+  CloudOff,
+  Download,
+  FileText,
+  Folder,
+  FolderOpen,
+  HardDriveDownload,
+  Loader2,
+  Lock,
+  LogOut,
+  Plus,
+  Search,
+  Shield,
+  Trash2,
+  Upload,
+  UserPlus,
+  Users,
+  WifiOff,
+} from "lucide-react";
+import logoIcon from "./assets/logo-icon.svg";
+import { useToast } from "./components/AnimatedToast";
+import DeleteConfirmModal from "./components/DeleteConfirmModal";
+import UploadSuccessCheck from "./components/UploadSuccessCheck";
+import { AppSplashLoader, VaultSkeleton } from "./components/VaultSkeleton";
+import { apiFetch, uploadWithProgress } from "./services/apiClient";
+import {
+  getOfflineDocument,
+  listOfflineDocuments,
+  removeOfflineDocument,
+  saveDocumentOffline,
+} from "./services/offlineStore";
+
+export default function App() {
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { user } = useUser();
+  const { signOut } = useClerk();
+  const { addToast } = useToast();
+
+  const [online, setOnline] = useState(navigator.onLine);
+  const [family, setFamily] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [folders, setFolders] = useState([]);
+  const [familyNameInput, setFamilyNameInput] = useState("");
+  const [documents, setDocuments] = useState([]);
+  const [offlineDocs, setOfflineDocs] = useState([]);
+
+  // Navigation: MY_DOCS | FAMILY_SHARED | UPLOAD | OFFLINE
+  const [navView, setNavView] = useState("FAMILY_SHARED");
+  const [ownerMode, setOwnerMode] = useState(true);
+  const [togglingMemberId, setTogglingMemberId] = useState(null);
+  const [selectedFolderId, setSelectedFolderId] = useState("");
+  const [uploadFolderId, setUploadFolderId] = useState("");
+  const [newFolderName, setNewFolderName] = useState("");
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
+  const [visibility, setVisibility] = useState("FAMILY_SHARED");
+  const [inviteEmail, setInviteEmail] = useState("");
+
+  // Action & Loading States
+  const [loading, setLoading] = useState(false);
+  const [creatingFamily, setCreatingFamily] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [uploadingFileName, setUploadingFileName] = useState("");
+  const [uploadPercent, setUploadPercent] = useState(0);
+  const [uploadSuccessName, setUploadSuccessName] = useState("");
+  const [isDragging, setIsDragging] = useState(false);
+  const [openingId, setOpeningId] = useState(null);
+  const [savingOfflineId, setSavingOfflineId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [docToDelete, setDocToDelete] = useState(null);
+  const [pendingDeleteIds, setPendingDeleteIds] = useState(() => new Set());
+
+  const welcomedRef = useRef(false);
+  const pendingDeletesRef = useRef(new Map());
+
+  useEffect(() => {
+    const onOnline = () => {
+      setOnline(true);
+      addToast({ type: "success", title: "Back Online", message: "Connected to your family vault." });
+    };
+    const onOffline = () => {
+      setOnline(false);
+      addToast({ type: "warning", title: "Offline Mode", message: "You can still open documents saved offline." });
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [addToast]);
+
+  async function refreshOffline() {
+    const items = await listOfflineDocuments();
+    setOfflineDocs(items);
+  }
+
+  async function loadVault(showWelcome = false) {
+    await refreshOffline();
+    if (!navigator.onLine || !isLoaded || !isSignedIn) return;
+    try {
+      setLoading(true);
+      const fam = await apiFetch("/families/me", getToken);
+      setFamily(fam);
+      const [docs, folderList] = await Promise.all([
+        apiFetch("/documents", getToken),
+        apiFetch("/folders", getToken),
+      ]);
+      setDocuments(docs);
+      setFolders(folderList);
+      if (fam.role === "OWNER") {
+        const memberList = await apiFetch("/families/me/members", getToken);
+        setMembers(memberList);
+      }
+      if (!fam.can_use_private_docs && navView === "MY_DOCS") {
+        setNavView("FAMILY_SHARED");
+      }
+      if (showWelcome && !welcomedRef.current) {
+        welcomedRef.current = true;
+        addToast({
+          type: "success",
+          title: "Welcome Back",
+          message: `Signed in to ${fam.name}.`,
+          duration: 3000,
+        });
+      }
+    } catch (err) {
+      if (err.message.includes("do not belong to a family vault")) {
+        setFamily(null);
+      } else {
+        addToast({ type: "error", title: "Could Not Load Vault", message: err.message });
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (isLoaded && isSignedIn) {
+      loadVault(true);
+    }
+    if (isLoaded && !isSignedIn) {
+      welcomedRef.current = false;
+    }
+  }, [isLoaded, isSignedIn]);
+
+  async function handleCreateFamily(e) {
+    e.preventDefault();
+    if (creatingFamily) return;
+    try {
+      setCreatingFamily(true);
+      const fam = await apiFetch("/families", getToken, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: familyNameInput }),
+      });
+      setFamily(fam);
+      addToast({ type: "success", title: "Vault Created", message: `"${fam.name}" is ready.` });
+      await loadVault();
+    } catch (err) {
+      addToast({ type: "error", title: "Creation Failed", message: err.message });
+    } finally {
+      setCreatingFamily(false);
+    }
+  }
+
+  async function processFileUpload(file) {
+    if (!file || uploadingFileName) return;
+    setUploadingFileName(file.name);
+    setUploadPercent(0);
+    setUploadSuccessName("");
+
+    let b2ProgressTimer = null;
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("visibility", visibility);
+      if (uploadFolderId) {
+        formData.append("folder_id", uploadFolderId);
+      }
+
+      await uploadWithProgress("/documents/upload", getToken, formData, (pct) => {
+        // Stage 1 (0% -> 45%): real browser-to-API transfer
+        const mapped = Math.min(45, Math.round(pct * 0.45));
+        setUploadPercent((prev) => Math.max(prev, mapped));
+        if (pct >= 100 && !b2ProgressTimer) {
+          // Stage 2 (45% -> 92%): smooth progression while API stores in Backblaze B2
+          b2ProgressTimer = setInterval(() => {
+            setUploadPercent((prev) => {
+              if (prev >= 92) return 92;
+              const step = prev < 75 ? 4 : 2;
+              return Math.min(92, prev + step);
+            });
+          }, 150);
+        }
+      });
+
+      if (b2ProgressTimer) clearInterval(b2ProgressTimer);
+      setUploadPercent(100);
+      await new Promise((r) => setTimeout(r, 200));
+
+      setUploadingFileName("");
+      setUploadPercent(0);
+      setUploadSuccessName(file.name);
+      addToast({
+        type: "success",
+        title: "Document Uploaded",
+        message: `"${file.name}" saved safely.`,
+      });
+      await loadVault();
+      setTimeout(() => {
+        setUploadSuccessName("");
+        setNavView(visibility === "PRIVATE" ? "MY_DOCS" : "FAMILY_SHARED");
+      }, 1300);
+    } catch (err) {
+      if (b2ProgressTimer) clearInterval(b2ProgressTimer);
+      setUploadingFileName("");
+      setUploadPercent(0);
+      addToast({ type: "error", title: "Upload Failed", message: err.message });
+    }
+  }
+
+  function handleFileInputChange(e) {
+    const file = e.target.files?.[0];
+    if (file) processFileUpload(file);
+    e.target.value = "";
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) processFileUpload(file);
+  }
+
+  async function handleOpenDocument(doc) {
+    if (openingId === doc.id) return;
+    try {
+      setOpeningId(doc.id);
+      const offlineHit = await getOfflineDocument(doc.id);
+      if (!navigator.onLine && offlineHit) {
+        const url = URL.createObjectURL(offlineHit.blob);
+        window.open(url, "_blank", "noopener,noreferrer");
+        addToast({ type: "info", title: "Opened Offline Copy", message: doc.original_filename });
+        return;
+      }
+
+      const data = await apiFetch(`/documents/${doc.id}/download-url`, getToken);
+      window.open(data.download_url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      addToast({ type: "error", title: "Could Not Open Document", message: err.message });
+    } finally {
+      setOpeningId(null);
+    }
+  }
+
+  async function handleSaveOffline(doc) {
+    if (savingOfflineId === doc.id) return;
+    try {
+      setSavingOfflineId(doc.id);
+      const data = await apiFetch(`/documents/${doc.id}/download-url`, getToken);
+      const res = await fetch(data.download_url);
+      if (!res.ok) throw new Error("Failed to download document for offline storage.");
+      const blob = await res.blob();
+      await saveDocumentOffline(doc, blob);
+      await refreshOffline();
+      addToast({
+        type: "success",
+        title: "Saved Offline",
+        message: `"${doc.original_filename}" is now available without internet.`,
+      });
+    } catch (err) {
+      addToast({ type: "error", title: "Offline Save Failed", message: err.message });
+    } finally {
+      setSavingOfflineId(null);
+    }
+  }
+
+  async function handleRemoveOffline(doc) {
+    try {
+      await removeOfflineDocument(doc.id);
+      await refreshOffline();
+      addToast({
+        type: "info",
+        title: "Removed Offline Copy",
+        message: `"${doc.original_filename}" removed from this device.`,
+      });
+    } catch (err) {
+      addToast({ type: "error", title: "Remove Failed", message: err.message });
+    }
+  }
+
+  function handleUndoDelete(doc) {
+    const timer = pendingDeletesRef.current.get(doc.id);
+    if (timer) {
+      clearTimeout(timer);
+      pendingDeletesRef.current.delete(doc.id);
+    }
+    setPendingDeleteIds((prev) => {
+      const next = new Set(prev);
+      next.delete(doc.id);
+      return next;
+    });
+    addToast({
+      type: "success",
+      title: "Delete Cancelled",
+      message: `"${doc.original_filename}" was restored.`,
+    });
+  }
+
+  function handleConfirmDelete(doc) {
+    setDocToDelete(null);
+    if (pendingDeletesRef.current.has(doc.id)) return;
+
+    setPendingDeleteIds((prev) => new Set(prev).add(doc.id));
+
+    const timer = setTimeout(async () => {
+      pendingDeletesRef.current.delete(doc.id);
+      try {
+        setDeletingId(doc.id);
+        await apiFetch(`/documents/${doc.id}`, getToken, { method: "DELETE" });
+        await removeOfflineDocument(doc.id);
+        setDocuments((prev) => prev.filter((item) => item.id !== doc.id));
+        await refreshOffline();
+      } catch (err) {
+        addToast({ type: "error", title: "Delete Failed", message: err.message });
+      } finally {
+        setPendingDeleteIds((prev) => {
+          const next = new Set(prev);
+          next.delete(doc.id);
+          return next;
+        });
+        setDeletingId(null);
+      }
+    }, 10000);
+
+    pendingDeletesRef.current.set(doc.id, timer);
+
+    addToast({
+      type: "warning",
+      title: "Deleting in 10s",
+      message: `"${doc.original_filename}" will be deleted.`,
+      duration: 10000,
+      action: {
+        label: "Undo",
+        onClick: () => handleUndoDelete(doc),
+      },
+    });
+  }
+
+  async function handleInvite(e) {
+    e.preventDefault();
+    if (inviting) return;
+    try {
+      setInviting(true);
+      await apiFetch("/families/me/invitations", getToken, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: inviteEmail }),
+      });
+      addToast({
+        type: "success",
+        title: "Invitation Sent",
+        message: `Invited ${inviteEmail} to your family vault.`,
+      });
+      setInviteEmail("");
+    } catch (err) {
+      addToast({ type: "error", title: "Invite Failed", message: err.message });
+    } finally {
+      setInviting(false);
+    }
+  }
+
+  async function handleTogglePrivateAccess(member) {
+    if (togglingMemberId === member.id) return;
+    const nextVal = !member.can_use_private_docs;
+    try {
+      setTogglingMemberId(member.id);
+      const updated = await apiFetch(
+        `/families/me/members/${member.id}/private-access`,
+        getToken,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ can_use_private_docs: nextVal }),
+        }
+      );
+      setMembers((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+      addToast({
+        type: "success",
+        title: "Access Updated",
+        message: `Private documents ${nextVal ? "enabled" : "disabled"} for ${member.email}.`,
+      });
+    } catch (err) {
+      addToast({ type: "error", title: "Update Failed", message: err.message });
+    } finally {
+      setTogglingMemberId(null);
+    }
+  }
+
+  async function handleCreateFolder(e) {
+    e.preventDefault();
+    if (creatingFolder || !newFolderName.trim()) return;
+    try {
+      setCreatingFolder(true);
+      const created = await apiFetch("/folders", getToken, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newFolderName.trim(),
+          visibility: "FAMILY_SHARED",
+        }),
+      });
+      setFolders((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+      setNewFolderName("");
+      addToast({
+        type: "success",
+        title: "Folder Created",
+        message: `"${created.name}" is now available for everyone.`,
+      });
+    } catch (err) {
+      addToast({ type: "error", title: "Could Not Create Folder", message: err.message });
+    } finally {
+      setCreatingFolder(false);
+    }
+  }
+
+  async function handleDeleteFolder(folder) {
+    try {
+      await apiFetch(`/folders/${folder.id}`, getToken, { method: "DELETE" });
+      setFolders((prev) => prev.filter((f) => f.id !== folder.id));
+      if (selectedFolderId === folder.id) setSelectedFolderId("");
+      if (uploadFolderId === folder.id) setUploadFolderId("");
+      addToast({
+        type: "info",
+        title: "Folder Deleted",
+        message: `"${folder.name}" removed.`,
+      });
+    } catch (err) {
+      addToast({ type: "error", title: "Delete Failed", message: err.message });
+    }
+  }
+
+  const isOwner = family?.role === "OWNER";
+  const canUsePrivate = Boolean(family?.can_use_private_docs);
+  const sharedFolders = folders.filter((f) => f.visibility === "FAMILY_SHARED");
+  const folderNameById = useMemo(
+    () => Object.fromEntries(folders.map((f) => [f.id, f.name])),
+    [folders]
+  );
+  const privateCount = documents.filter(
+    (d) => d.visibility === "PRIVATE" && !pendingDeleteIds.has(d.id)
+  ).length;
+  const sharedCount = documents.filter(
+    (d) => d.visibility === "FAMILY_SHARED" && !pendingDeleteIds.has(d.id)
+  ).length;
+  const offlineIds = new Set(offlineDocs.map((d) => d.id));
+
+  const displayedDocs = useMemo(() => {
+    const source =
+      navView === "OFFLINE"
+        ? offlineDocs
+        : documents.filter(
+            (d) =>
+              !pendingDeleteIds.has(d.id) &&
+              (navView === "FAMILY_SHARED"
+                ? d.visibility === "FAMILY_SHARED"
+                : d.visibility === "PRIVATE")
+          );
+
+    const byFolder =
+      navView !== "OFFLINE" && selectedFolderId
+        ? source.filter((d) => d.folder_id === selectedFolderId)
+        : source;
+
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? byFolder.filter((d) => d.original_filename.toLowerCase().includes(q))
+      : byFolder;
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === "name") {
+        return a.original_filename.localeCompare(b.original_filename);
+      }
+      return new Date(b.created_at || b.saved_at) - new Date(a.created_at || a.saved_at);
+    });
+  }, [documents, offlineDocs, navView, selectedFolderId, searchQuery, sortBy, pendingDeleteIds]);
+
+  const renderProfileButton = () => (
+    <UserButton>
+      {online && isOwner && (
+        <UserButton.MenuItems>
+          {ownerMode && (
+            <UserButton.Action
+              label="Invite Family Member"
+              labelIcon={<UserPlus className="w-4 h-4" />}
+              open="invite-family"
+            />
+          )}
+          <UserButton.Action
+            label="Owner & Private Docs"
+            labelIcon={<Shield className="w-4 h-4" />}
+            open="owner-controls"
+          />
+        </UserButton.MenuItems>
+      )}
+      {online && isOwner && ownerMode && (
+        <UserButton.UserProfilePage
+          label="Invite Family"
+          url="invite-family"
+          labelIcon={<UserPlus className="w-4 h-4" />}
+        >
+          <div className="p-2">
+            <h2 className="text-[20px] font-bold text-[#0F172A]">Invite Family Member</h2>
+            <p className="mt-1 text-[14px] text-[#475569]">
+              Send an invitation email so a family member can join {family?.name}.
+            </p>
+            <form onSubmit={handleInvite} className="mt-4 flex flex-col gap-3">
+              <input
+                type="email"
+                required
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="Enter family member email..."
+                className="w-full min-h-12 rounded-xl border-2 border-[#E2E8F0] px-4 py-2 text-[15px]"
+              />
+              <button
+                type="submit"
+                disabled={inviting}
+                className="min-h-12 rounded-xl bg-[#4F46E5] px-5 py-2.5 text-[15px] font-semibold text-white hover:bg-[#4338CA] disabled:opacity-60 inline-flex items-center justify-center gap-2"
+              >
+                {inviting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {inviting ? "Sending Invite..." : "Send Invite"}
+              </button>
+            </form>
+          </div>
+        </UserButton.UserProfilePage>
+      )}
+      {online && isOwner && (
+        <UserButton.UserProfilePage
+          label="Owner & Private Docs"
+          url="owner-controls"
+          labelIcon={<Shield className="w-4 h-4" />}
+        >
+          <div className="p-2 flex flex-col gap-5">
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+              <div>
+                <h3 className="text-[16px] font-bold text-[#0F172A]">Owner Mode</h3>
+                <p className="text-[13px] text-[#475569]">
+                  Enable owner controls and family invitations.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={ownerMode}
+                onClick={() => {
+                  const next = !ownerMode;
+                  setOwnerMode(next);
+                  addToast({
+                    type: "info",
+                    title: next ? "Owner Mode Enabled" : "Owner Mode Disabled",
+                    message: next
+                      ? "Owner controls and invitations are active."
+                      : "Switched to standard member view.",
+                  });
+                }}
+                className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                  ownerMode ? "bg-[#4F46E5]" : "bg-slate-300"
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow transition ${
+                    ownerMode ? "translate-x-5" : "translate-x-0"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {ownerMode && (
+              <div>
+                <h3 className="text-[16px] font-bold text-[#0F172A]">
+                  Private Document Access (&ldquo;My Documents&rdquo;)
+                </h3>
+                <p className="mt-0.5 text-[13px] text-[#475569]">
+                  Turn on Private Documents only for family members who need it.
+                </p>
+                <div className="mt-3 flex flex-col gap-2">
+                  {members.map((member) => {
+                    const isMemberOwner = member.role === "OWNER";
+                    const busy = togglingMemberId === member.id;
+                    return (
+                      <div
+                        key={member.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[14px] font-semibold text-[#0F172A] truncate">
+                            {member.full_name || member.email}
+                          </p>
+                          <p className="text-[12px] text-[#475569] truncate">
+                            {member.email} • {member.role}
+                          </p>
+                        </div>
+                        {isMemberOwner ? (
+                          <span className="px-2.5 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-[12px] font-semibold shrink-0">
+                            Always On
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            role="switch"
+                            disabled={busy}
+                            aria-checked={member.can_use_private_docs}
+                            onClick={() => handleTogglePrivateAccess(member)}
+                            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors disabled:opacity-50 ${
+                              member.can_use_private_docs ? "bg-[#16A34A]" : "bg-slate-300"
+                            }`}
+                          >
+                            <span
+                              className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow transition ${
+                                member.can_use_private_docs ? "translate-x-5" : "translate-x-0"
+                              }`}
+                            />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {ownerMode && (
+              <div>
+                <h3 className="text-[16px] font-bold text-[#0F172A]">
+                  Family Folders (Whose Document)
+                </h3>
+                <p className="mt-0.5 text-[13px] text-[#475569]">
+                  Create folders like &ldquo;General&rdquo; or family member names. Saved privately in your database.
+                </p>
+                <form onSubmit={handleCreateFolder} className="mt-3 flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={newFolderName}
+                    onChange={(e) => setNewFolderName(e.target.value)}
+                    placeholder="e.g. General, Mom, Dad..."
+                    className="flex-1 min-h-11 rounded-xl border border-[#E2E8F0] px-3 py-2 text-[14px]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={creatingFolder}
+                    className="min-h-11 rounded-xl bg-[#4F46E5] px-4 py-2 text-[14px] font-semibold text-white hover:bg-[#4338CA] disabled:opacity-60 inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    {creatingFolder ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Plus className="w-4 h-4" />
+                    )}
+                    Add
+                  </button>
+                </form>
+                {sharedFolders.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {sharedFolders.map((folder) => (
+                      <span
+                        key={folder.id}
+                        className="inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-[13px] font-semibold text-[#0F172A]"
+                      >
+                        <Folder className="w-3.5 h-3.5 text-[#4F46E5]" />
+                        {folder.name}
+                        <button
+                          type="button"
+                          aria-label={`Delete folder ${folder.name}`}
+                          onClick={() => handleDeleteFolder(folder)}
+                          className="text-[#B91C1C] hover:text-red-800"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </UserButton.UserProfilePage>
+      )}
+    </UserButton>
+  );
+
+  if (!isLoaded) {
+    return <AppSplashLoader />;
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col lg:flex-row overflow-x-hidden">
+      {/* Desktop Left Sidebar */}
+      <aside className="hidden lg:flex w-[280px] shrink-0 bg-white border-r border-[#E2E8F0] min-h-screen flex-col justify-between p-6 sticky top-0 h-screen">
+        <div className="flex flex-col gap-7">
+          <div className="flex items-center gap-3.5">
+            <img src={logoIcon} alt="Swami Nilaya" className="w-11 h-11 shrink-0" />
+            <div className="flex flex-col">
+              <span className="text-[20px] font-semibold text-[#0F172A] leading-tight">
+                Swami Nilaya
+              </span>
+              <span className="text-[14px] font-medium text-[#475569]">Family Vault</span>
+            </div>
+          </div>
+
+          <div>
+            <span
+              role="status"
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[14px] font-semibold transition-colors ${
+                online
+                  ? "bg-[#DCFCE7] text-[#14532D]"
+                  : "bg-[#FEF3C7] text-[#78350F]"
+              }`}
+            >
+              {online ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <WifiOff className="w-4 h-4 shrink-0" />
+              )}
+              {online ? "Online — Vault Ready" : "Offline Mode"}
+            </span>
+          </div>
+
+          <Show when="signed-in">
+            <nav aria-label="Primary" className="flex flex-col gap-2">
+              {[
+                ...(canUsePrivate ? [{ id: "MY_DOCS", label: "My Documents", icon: FolderOpen }] : []),
+                { id: "FAMILY_SHARED", label: "Family Shared", icon: Users },
+                { id: "UPLOAD", label: "Upload Document", icon: Upload },
+                { id: "OFFLINE", label: `Saved Offline (${offlineDocs.length})`, icon: HardDriveDownload },
+              ].map((item) => {
+                const Icon = item.icon;
+                const active = navView === item.id;
+                return (
+                  <motion.button
+                    key={item.id}
+                    type="button"
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => setNavView(item.id)}
+                    className={`flex items-center gap-3.5 min-h-14 px-4 py-3 rounded-xl text-[18px] font-semibold transition-colors ${
+                      active
+                        ? "bg-[#4F46E5] text-white shadow-sm"
+                        : "text-[#0F172A] hover:bg-[#F1F5F9]"
+                    }`}
+                  >
+                    <Icon className="w-6 h-6 shrink-0" />
+                    <span>{item.label}</span>
+                  </motion.button>
+                );
+              })}
+            </nav>
+          </Show>
+        </div>
+
+        <Show when="signed-in">
+          <div className="pt-6 border-t border-[#E2E8F0] flex flex-col gap-4">
+            <div className="flex items-center gap-3">
+              {renderProfileButton()}
+              <div className="min-w-0">
+                <p className="text-[16px] font-semibold text-[#0F172A] truncate">
+                  {user?.fullName || user?.primaryEmailAddress?.emailAddress || "Family Member"}
+                </p>
+                <p className="text-[14px] text-[#475569]">
+                  {family ? `${family.role}` : "Invited Member"}
+                </p>
+              </div>
+            </div>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              onClick={() => signOut()}
+              className="inline-flex items-center justify-center gap-2.5 w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F1F5F9] text-[16px] font-semibold"
+            >
+              <LogOut className="w-5 h-5" />
+              <span>Log Out</span>
+            </motion.button>
+          </div>
+        </Show>
+      </aside>
+
+      {/* Mobile Header */}
+      <header className="lg:hidden bg-white/95 backdrop-blur-sm border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between gap-2 sticky top-0 z-20">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img src={logoIcon} alt="Swami Nilaya" className="w-9 h-9 shrink-0" />
+          <div className="min-w-0">
+            <span className="block text-[17px] font-bold text-[#0F172A] leading-tight truncate">
+              Swami Nilaya
+            </span>
+            <span className="block text-[12px] font-medium text-[#475569] leading-tight truncate">
+              {family ? family.name : "Family Vault"}
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold ${
+              online ? "bg-[#DCFCE7] text-[#14532D]" : "bg-[#FEF3C7] text-[#78350F]"
+            }`}
+          >
+            {online ? "Online" : "Offline"}
+          </span>
+          <Show when="signed-in">
+            {renderProfileButton()}
+          </Show>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 min-w-0 px-4 py-5 sm:p-8 lg:p-10 pb-28 lg:pb-10">
+        <div className="max-w-[1040px] mx-auto flex flex-col gap-7">
+          <Show when="signed-out">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25 }}
+              className="flex flex-col items-center justify-center py-10 gap-5"
+            >
+              <div className="text-center max-w-md">
+                <h1 className="text-[28px] font-bold text-[#0F172A]">Welcome to Swami Nilaya</h1>
+                <p className="mt-2 text-[16px] text-[#475569]">
+                  Private, invitation-only family document vault. Sign in with your invited email address.
+                </p>
+              </div>
+              <SignIn routing="hash" />
+            </motion.div>
+          </Show>
+
+          <Show when="signed-in">
+            {loading && !family ? (
+              <VaultSkeleton />
+            ) : !family && online && !loading ? (
+              <motion.form
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                onSubmit={handleCreateFamily}
+                className="max-w-lg mx-auto bg-white rounded-2xl border-2 border-[#E2E8F0] p-7 shadow-sm"
+              >
+                <h1 className="text-[24px] font-bold text-[#0F172A]">Create Your Family Vault</h1>
+                <p className="mt-2 text-[16px] text-[#475569]">
+                  Give your family locker a name to start storing private and shared documents.
+                </p>
+                <input
+                  type="text"
+                  required
+                  value={familyNameInput}
+                  onChange={(e) => setFamilyNameInput(e.target.value)}
+                  placeholder="e.g., Swami Family"
+                  className="mt-5 w-full min-h-14 rounded-xl border-2 border-[#E2E8F0] px-4 py-3 text-[16px]"
+                />
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
+                  type="submit"
+                  disabled={creatingFamily}
+                  className="mt-4 w-full min-h-14 rounded-xl bg-[#4F46E5] px-6 py-3 text-[18px] font-semibold text-white hover:bg-[#4338CA] disabled:opacity-60 inline-flex items-center justify-center gap-2"
+                >
+                  {creatingFamily && <Loader2 className="w-5 h-5 animate-spin" />}
+                  {creatingFamily ? "Creating Vault..." : "Create Family Vault"}
+                </motion.button>
+              </motion.form>
+            ) : (
+              <motion.div
+                key={navView}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2 }}
+                className="flex flex-col gap-7"
+              >
+                {/* Page Header */}
+                <header>
+                  <h1 className="text-[28px] lg:text-[32px] font-bold text-[#0F172A] leading-tight">
+                    {navView === "FAMILY_SHARED"
+                      ? "Family Shared"
+                      : navView === "UPLOAD"
+                      ? "Upload Document"
+                      : navView === "OFFLINE"
+                      ? "Saved for Offline"
+                      : "My Documents"}
+                  </h1>
+                  <p className="mt-1 text-[16px] lg:text-[18px] text-[#475569]">
+                    {navView === "FAMILY_SHARED"
+                      ? "Documents deliberately shared with your family."
+                      : navView === "UPLOAD"
+                      ? "Add a PDF or photo safely to your vault."
+                      : navView === "OFFLINE"
+                      ? "Available on this device even without internet."
+                      : "All your personal documents in one place."}
+                  </p>
+                </header>
+
+                {/* Upload Panel */}
+                {navView === "UPLOAD" && online && (
+                  <section className="bg-white rounded-2xl border-2 border-[#E2E8F0] p-6 sm:p-8 shadow-sm flex flex-col gap-6">
+                    <div>
+                      <label className="block text-[16px] font-semibold text-[#0F172A] mb-2">
+                        Who can see this document?
+                      </label>
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <motion.button
+                          whileTap={{ scale: 0.98 }}
+                          type="button"
+                          onClick={() => setVisibility("FAMILY_SHARED")}
+                          className={`flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-colors ${
+                            visibility === "FAMILY_SHARED"
+                              ? "border-[#2563EB] bg-[#EFF6FF]"
+                              : "border-[#E2E8F0] bg-white"
+                          }`}
+                        >
+                          <Users className="w-6 h-6 text-[#2563EB] shrink-0" />
+                          <div>
+                            <p className="text-[16px] font-semibold text-[#0F172A]">Share with Family</p>
+                            <p className="text-[14px] text-[#475569]">Invited family members can view</p>
+                          </div>
+                        </motion.button>
+
+                        {canUsePrivate && (
+                          <motion.button
+                            whileTap={{ scale: 0.98 }}
+                            type="button"
+                            onClick={() => setVisibility("PRIVATE")}
+                            className={`flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-colors ${
+                              visibility === "PRIVATE"
+                                ? "border-[#4F46E5] bg-[#EEF2FF]"
+                                : "border-[#E2E8F0] bg-white"
+                            }`}
+                          >
+                            <Lock className="w-6 h-6 text-[#4F46E5] shrink-0" />
+                            <div>
+                              <p className="text-[16px] font-semibold text-[#0F172A]">Keep Private</p>
+                              <p className="text-[14px] text-[#475569]">Only you can open this file</p>
+                            </div>
+                          </motion.button>
+                        )}
+                      </div>
+                    </div>
+
+                    {sharedFolders.length > 0 && (
+                      <div>
+                        <label className="block text-[16px] font-semibold text-[#0F172A] mb-2">
+                          Whose document is this? (Folder)
+                        </label>
+                        <div className="flex flex-wrap gap-2.5">
+                          <motion.button
+                            whileTap={{ scale: 0.96 }}
+                            type="button"
+                            onClick={() => setUploadFolderId("")}
+                            className={`inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-xl border-2 text-[15px] font-semibold transition-colors ${
+                              uploadFolderId === ""
+                                ? "border-[#4F46E5] bg-[#EEF2FF] text-[#312E81]"
+                                : "border-[#E2E8F0] bg-white text-[#475569]"
+                            }`}
+                          >
+                            No Folder
+                          </motion.button>
+                          {sharedFolders.map((folder) => (
+                            <motion.button
+                              key={folder.id}
+                              whileTap={{ scale: 0.96 }}
+                              type="button"
+                              onClick={() => setUploadFolderId(folder.id)}
+                              className={`inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-xl border-2 text-[15px] font-semibold transition-colors ${
+                                uploadFolderId === folder.id
+                                  ? "border-[#4F46E5] bg-[#EEF2FF] text-[#312E81]"
+                                  : "border-[#E2E8F0] bg-white text-[#0F172A]"
+                              }`}
+                            >
+                              <Folder className="w-4 h-4 text-[#4F46E5]" />
+                              {folder.name}
+                            </motion.button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <AnimatePresence mode="wait">
+                      {uploadSuccessName ? (
+                        <UploadSuccessCheck key="success" filename={uploadSuccessName} />
+                      ) : uploadingFileName ? (
+                        <motion.div
+                          key="uploading"
+                          initial={{ opacity: 0, scale: 0.96 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.96 }}
+                          role="status"
+                          aria-live="polite"
+                          className="w-full overflow-hidden flex flex-col items-center justify-center gap-4 rounded-2xl border-2 border-[#4F46E5] bg-[#EEF2FF]/60 p-6 sm:p-10"
+                        >
+                          <Loader2 className="w-10 h-10 text-[#4F46E5] animate-spin shrink-0" />
+                          <div className="w-full min-w-0 text-center">
+                            <p className="text-[17px] sm:text-[18px] font-semibold text-[#0F172A] [overflow-wrap:anywhere]">
+                              Uploading &ldquo;{uploadingFileName}&rdquo;...
+                            </p>
+                            <p className="mt-1 text-[14px] sm:text-[15px] text-[#475569] tabular-nums">
+                              {uploadPercent < 45
+                                ? `Sending file (${uploadPercent}%)`
+                                : uploadPercent < 100
+                                ? `Encrypting & saving to vault (${uploadPercent}%)`
+                                : "Completed (100%)"}
+                            </p>
+                          </div>
+                          <div className="w-full max-w-md h-3.5 rounded-full bg-[#E2E8F0] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#4F46E5] transition-all duration-150 ease-out"
+                              style={{ width: `${uploadPercent}%` }}
+                            />
+                          </div>
+                        </motion.div>
+                      ) : (
+                        <motion.label
+                          key="dropzone"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1, scale: isDragging ? 1.01 : 1 }}
+                          exit={{ opacity: 0 }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setIsDragging(true);
+                          }}
+                          onDragLeave={() => setIsDragging(false)}
+                          onDrop={handleDrop}
+                          className={`flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-10 cursor-pointer transition-colors ${
+                            isDragging
+                              ? "border-[#4F46E5] bg-[#EEF2FF]"
+                              : "border-[#4F46E5] bg-[#EEF2FF]/40 hover:bg-[#EEF2FF]/70"
+                          }`}
+                        >
+                          <Upload className="w-10 h-10 text-[#4F46E5]" />
+                          <span className="text-[18px] font-semibold text-[#0F172A] text-center">
+                            Tap or drag &amp; drop a PDF, PNG, JPEG, or WebP file
+                          </span>
+                          <span className="text-[14px] text-[#475569]">Maximum size: 25 MB</span>
+                          <input
+                            type="file"
+                            accept=".pdf,image/png,image/jpeg,image/webp"
+                            onChange={handleFileInputChange}
+                            className="hidden"
+                          />
+                        </motion.label>
+                      )}
+                    </AnimatePresence>
+                  </section>
+                )}
+
+                {/* Search & Sort + Categories + Documents */}
+                {navView !== "UPLOAD" && (
+                  <>
+                    <section className="flex flex-col sm:flex-row sm:items-end gap-4">
+                      <label className="flex-1 min-w-0 flex flex-col gap-2">
+                        <span className="text-[16px] font-semibold text-[#0F172A]">
+                          Find a Document
+                        </span>
+                        <div className="relative flex items-center">
+                          <Search className="w-5 h-5 text-[#475569] absolute left-4 pointer-events-none" />
+                          <input
+                            type="search"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search Aadhaar, Passport, Medical..."
+                            className="w-full min-h-14 pl-12 pr-4 py-3 rounded-xl bg-white border-2 border-[#E2E8F0] text-[16px] focus:border-[#4F46E5] focus:outline-none"
+                          />
+                        </div>
+                      </label>
+
+                      <div className="w-full sm:w-auto flex flex-col gap-2">
+                        <span className="text-[16px] font-semibold text-[#0F172A]">Sort By</span>
+                        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-white border-2 border-[#E2E8F0] p-1 min-h-14">
+                          {[
+                            { value: "newest", label: "Newest" },
+                            { value: "name", label: "Name (A–Z)" },
+                          ].map((opt) => {
+                            const active = sortBy === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => setSortBy(opt.value)}
+                                className={`px-3.5 py-2 rounded-lg text-[15px] font-semibold transition-colors whitespace-nowrap ${
+                                  active
+                                    ? "bg-[#4F46E5] text-white shadow-sm"
+                                    : "text-[#475569] hover:bg-[#F1F5F9]"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </section>
+
+                    {navView !== "OFFLINE" && sharedFolders.length > 0 && (
+                      <section className="flex flex-col gap-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h2 className="text-[20px] sm:text-[22px] font-bold text-[#0F172A]">
+                            Folders
+                          </h2>
+                          {selectedFolderId && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedFolderId("")}
+                              className="text-[14px] font-semibold text-[#4F46E5] hover:underline"
+                            >
+                              Show All Folders
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2.5">
+                          <motion.button
+                            whileTap={{ scale: 0.96 }}
+                            type="button"
+                            onClick={() => setSelectedFolderId("")}
+                            className={`inline-flex items-center gap-2 min-h-12 px-4 py-2 rounded-xl border-2 text-[15px] font-semibold transition-colors ${
+                              selectedFolderId === ""
+                                ? "border-[#4F46E5] bg-[#4F46E5] text-white"
+                                : "border-[#E2E8F0] bg-white text-[#0F172A] hover:border-[#4F46E5]"
+                            }`}
+                          >
+                            All
+                          </motion.button>
+                          {sharedFolders.map((folder) => {
+                            const active = selectedFolderId === folder.id;
+                            const count = documents.filter(
+                              (d) =>
+                                d.folder_id === folder.id &&
+                                (navView === "FAMILY_SHARED"
+                                  ? d.visibility === "FAMILY_SHARED"
+                                  : d.visibility === "PRIVATE")
+                            ).length;
+                            return (
+                              <motion.button
+                                key={folder.id}
+                                whileTap={{ scale: 0.96 }}
+                                type="button"
+                                onClick={() => setSelectedFolderId(active ? "" : folder.id)}
+                                className={`inline-flex items-center gap-2 min-h-12 px-4 py-2 rounded-xl border-2 text-[15px] font-semibold transition-colors ${
+                                  active
+                                    ? "border-[#4F46E5] bg-[#4F46E5] text-white"
+                                    : "border-[#E2E8F0] bg-white text-[#0F172A] hover:border-[#4F46E5]"
+                                }`}
+                              >
+                                <Folder className="w-4 h-4 shrink-0" />
+                                <span>{folder.name}</span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[12px] font-bold ${
+                                    active
+                                      ? "bg-white text-[#4F46E5]"
+                                      : "bg-[#EEF2FF] text-[#4F46E5]"
+                                  }`}
+                                >
+                                  {count}
+                                </span>
+                              </motion.button>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    )}
+
+                    <section className="flex flex-col gap-3">
+                      <h2 className="text-[22px] font-bold text-[#0F172A]">
+                        Documents ({displayedDocs.length})
+                      </h2>
+
+                      {loading ? (
+                        <VaultSkeleton />
+                      ) : displayedDocs.length === 0 ? (
+                        <motion.div
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          className="text-center py-12 bg-white rounded-2xl border-2 border-[#E2E8F0] text-[16px] text-[#475569]"
+                        >
+                          No documents found here yet.
+                        </motion.div>
+                      ) : (
+                        <div className="grid gap-3">
+                          <AnimatePresence initial={false}>
+                            {displayedDocs.map((doc) => {
+                              const isDeleting = deletingId === doc.id;
+                              const isOpening = openingId === doc.id;
+                              const isSavingOffline = savingOfflineId === doc.id;
+
+                              return (
+                                <motion.div
+                                  key={doc.id}
+                                  layout
+                                  initial={{ opacity: 0, y: 10 }}
+                                  animate={{ opacity: isDeleting ? 0.5 : 1, y: 0 }}
+                                  exit={{ opacity: 0, x: -32, height: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0 }}
+                                  transition={{ duration: 0.22 }}
+                                  className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border-2 border-[#E2E8F0] shadow-sm overflow-hidden"
+                                >
+                                  <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                                    <div className="w-12 h-12 rounded-xl bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center shrink-0">
+                                      <FileText className="w-6 h-6" />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-[16px] sm:text-[18px] font-semibold text-[#0F172A] [overflow-wrap:anywhere] leading-snug">
+                                        {doc.original_filename}
+                                      </p>
+                                      <div className="flex flex-wrap items-center gap-2 text-[14px] text-[#475569] mt-0.5">
+                                        {doc.folder_id && folderNameById[doc.folder_id] && (
+                                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2.5 py-0.5 text-[12px] font-semibold text-[#312E81]">
+                                            <Folder className="w-3 h-3" />
+                                            {folderNameById[doc.folder_id]}
+                                          </span>
+                                        )}
+                                        <span>
+                                          {doc.visibility === "PRIVATE" ? "Private" : "Family Shared"}
+                                        </span>
+                                        <span>• {(doc.file_size / 1024).toFixed(1)} KB</span>
+                                        {offlineIds.has(doc.id) && (
+                                          <span className="text-[#15803D] font-semibold">
+                                            • Saved Offline
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2.5">
+                                    <motion.button
+                                      whileTap={{ scale: 0.96 }}
+                                      type="button"
+                                      disabled={isOpening || isDeleting}
+                                      onClick={() => handleOpenDocument(doc)}
+                                      className="inline-flex items-center gap-2 min-h-12 rounded-xl border-2 border-[#E2E8F0] px-4 py-2 text-[16px] font-semibold text-[#0F172A] hover:bg-[#F1F5F9] disabled:opacity-60"
+                                    >
+                                      {isOpening ? (
+                                        <Loader2 className="w-5 h-5 animate-spin" />
+                                      ) : (
+                                        <Download className="w-5 h-5" />
+                                      )}
+                                      {isOpening ? "Opening..." : "Open"}
+                                    </motion.button>
+
+                                    {online && !offlineIds.has(doc.id) && (
+                                      <motion.button
+                                        whileTap={{ scale: 0.96 }}
+                                        type="button"
+                                        disabled={isSavingOffline || isDeleting}
+                                        onClick={() => handleSaveOffline(doc)}
+                                        className="inline-flex items-center gap-2 min-h-12 rounded-xl bg-[#EEF2FF] px-4 py-2 text-[16px] font-semibold text-[#312E81] hover:bg-[#E0E7FF] disabled:opacity-60"
+                                      >
+                                        {isSavingOffline ? (
+                                          <Loader2 className="w-5 h-5 animate-spin" />
+                                        ) : (
+                                          <HardDriveDownload className="w-5 h-5" />
+                                        )}
+                                        {isSavingOffline ? "Saving..." : "Save Offline"}
+                                      </motion.button>
+                                    )}
+
+                                    {offlineIds.has(doc.id) && (
+                                      <motion.button
+                                        whileTap={{ scale: 0.96 }}
+                                        type="button"
+                                        disabled={isDeleting}
+                                        onClick={() => handleRemoveOffline(doc)}
+                                        className="inline-flex items-center gap-2 min-h-12 rounded-xl bg-[#FEF3C7] px-4 py-2 text-[16px] font-semibold text-[#78350F] hover:bg-amber-200 disabled:opacity-60"
+                                      >
+                                        <CloudOff className="w-5 h-5" />
+                                        Remove Offline
+                                      </motion.button>
+                                    )}
+
+                                    {online && navView !== "OFFLINE" && (
+                                      <motion.button
+                                        whileTap={{ scale: 0.94 }}
+                                        type="button"
+                                        disabled={isDeleting}
+                                        aria-label={`Delete ${doc.original_filename}`}
+                                        onClick={() => setDocToDelete(doc)}
+                                        className="inline-flex items-center justify-center min-h-12 min-w-12 rounded-xl border-2 border-[#FECACA] px-3 py-2 text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-60"
+                                      >
+                                        {isDeleting ? (
+                                          <Loader2 className="w-5 h-5 animate-spin" />
+                                        ) : (
+                                          <Trash2 className="w-5 h-5" />
+                                        )}
+                                      </motion.button>
+                                    )}
+                                  </div>
+                                </motion.div>
+                              );
+                            })}
+                          </AnimatePresence>
+                        </div>
+                      )}
+                    </section>
+                  </>
+                )}
+
+                <p className="text-[14px] text-[#475569]">
+                  Note: Documents saved offline remain stored in this browser&apos;s IndexedDB on your device until you manually remove them.
+                </p>
+              </motion.div>
+            )}
+          </Show>
+        </div>
+      </main>
+
+      {/* Delete Confirmation Modal */}
+      <DeleteConfirmModal
+        doc={docToDelete}
+        onCancel={() => setDocToDelete(null)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      {/* Mobile Bottom Navigation (Pure Tactile Buttons with Safe-Area Padding) */}
+      <Show when="signed-in">
+        <nav
+          aria-label="Mobile navigation"
+          className={`lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-[#E2E8F0] grid ${
+            canUsePrivate ? "grid-cols-4" : "grid-cols-3"
+          } gap-1.5 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-30 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]`}
+        >
+          {[
+            ...(canUsePrivate ? [{ id: "MY_DOCS", label: "My Docs", icon: FolderOpen }] : []),
+            { id: "FAMILY_SHARED", label: "Family", icon: Users },
+            { id: "UPLOAD", label: "Upload", icon: Upload },
+            { id: "OFFLINE", label: `Offline (${offlineDocs.length})`, icon: HardDriveDownload },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = navView === item.id;
+            return (
+              <motion.button
+                key={item.id}
+                type="button"
+                whileTap={{ scale: 0.94 }}
+                onClick={() => setNavView(item.id)}
+                aria-current={active ? "page" : undefined}
+                className={`flex flex-col items-center justify-center min-h-[56px] rounded-xl px-1 py-1.5 text-[12px] font-semibold transition-colors ${
+                  active
+                    ? "bg-[#EEF2FF] text-[#4F46E5]"
+                    : "text-[#475569] hover:bg-[#F1F5F9]"
+                }`}
+              >
+                <Icon className="w-5 h-5 mb-1 shrink-0" />
+                <span className="truncate max-w-full leading-none">{item.label}</span>
+              </motion.button>
+            );
+          })}
+        </nav>
+      </Show>
+    </div>
+  );
+}
