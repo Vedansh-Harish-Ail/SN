@@ -6,6 +6,7 @@ import { AnimatedToastProvider } from "./components/AnimatedToast.jsx";
 import "./index.css";
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+const PROXY_URL = import.meta.env.VITE_CLERK_PROXY_URL;
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -16,7 +17,11 @@ if ("serviceWorker" in navigator) {
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     {PUBLISHABLE_KEY ? (
-      <ClerkProvider publishableKey={PUBLISHABLE_KEY} afterSignOutUrl="/">
+      <ClerkProvider
+        publishableKey={PUBLISHABLE_KEY}
+        proxyUrl={PROXY_URL || undefined}
+        afterSignOutUrl="/"
+      >
         <AnimatedToastProvider>
           <App />
         </AnimatedToastProvider>

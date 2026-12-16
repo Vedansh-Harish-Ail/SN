@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/__clerk/:path*",
+      "destination": "https://frontend-api.clerk.dev/:path*"
+    },
+    {
+      "source": "/((?!__clerk/|assets/|manifest\\.webmanifest|sw\\.js|robots\\.txt|favicon\\.svg|pwa-icon\\.svg).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ]
+    }
+  ]
+}
