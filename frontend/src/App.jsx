@@ -21,6 +21,7 @@ import {
   LogOut,
   Plus,
   Search,
+  Share2,
   Shield,
   Trash2,
   Upload,
@@ -85,6 +86,7 @@ export default function App() {
   const [uploadSuccessName, setUploadSuccessName] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [openingId, setOpeningId] = useState(null);
+  const [sharingId, setSharingId] = useState(null);
   const [savingOfflineId, setSavingOfflineId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [docToDelete, setDocToDelete] = useState(null);
@@ -302,6 +304,57 @@ export default function App() {
       addToast({ type: "error", title: "Could Not Open Document", message: err.message });
     } finally {
       setOpeningId(null);
+    }
+  }
+
+  async function handleShareDocument(doc) {
+    if (sharingId === doc.id) return;
+    try {
+      setSharingId(doc.id);
+      let blob = null;
+      const offlineHit = await getOfflineDocument(doc.id);
+      if (offlineHit?.blob) {
+        blob = offlineHit.blob;
+      } else {
+        if (!navigator.onLine) {
+          throw new Error("Connect to the internet or save this document offline first.");
+        }
+        const data = await apiFetch(`/documents/${doc.id}/download-url`, getToken);
+        const res = await fetch(data.download_url);
+        if (!res.ok) throw new Error("Failed to download document for sharing.");
+        blob = await res.blob();
+      }
+
+      const file = new File([blob], doc.original_filename, {
+        type: doc.mime_type || blob.type || "application/octet-stream",
+      });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: doc.original_filename,
+        });
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = doc.original_filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      addToast({
+        type: "info",
+        title: "Downloaded to Device",
+        message: `"${doc.original_filename}" downloaded—you can now attach it in WhatsApp.`,
+      });
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      addToast({ type: "error", title: "Share Failed", message: err.message });
+    } finally {
+      setSharingId(null);
     }
   }
 
@@ -1551,6 +1604,7 @@ export default function App() {
                             {displayedDocs.map((doc) => {
                               const isDeleting = deletingId === doc.id;
                               const isOpening = openingId === doc.id;
+                              const isSharing = sharingId === doc.id;
                               const isSavingOffline = savingOfflineId === doc.id;
 
                               return (
@@ -1605,6 +1659,21 @@ export default function App() {
                                         <Download className="w-5 h-5" />
                                       )}
                                       {isOpening ? "Opening..." : "Open"}
+                                    </motion.button>
+
+                                    <motion.button
+                                      whileTap={{ scale: 0.96 }}
+                                      type="button"
+                                      disabled={isSharing || isDeleting}
+                                      onClick={() => handleShareDocument(doc)}
+                                      className="inline-flex items-center gap-2 min-h-12 rounded-xl bg-emerald-50 border-2 border-emerald-200 px-4 py-2 text-[16px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
+                                    >
+                                      {isSharing ? (
+                                        <Loader2 className="w-5 h-5 animate-spin" />
+                                      ) : (
+                                        <Share2 className="w-5 h-5" />
+                                      )}
+                                      {isSharing ? "Sharing..." : "Share"}
                                     </motion.button>
 
                                     {online && !offlineIds.has(doc.id) && (
