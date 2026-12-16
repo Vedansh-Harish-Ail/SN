@@ -3,7 +3,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.models import Document, DocumentVisibility, FamilyMember, Folder
+from app.models.models import Document, DocumentVisibility, FamilyMember, FamilyRole, Folder
 
 
 def get_authorized_document(
@@ -22,16 +22,17 @@ def get_authorized_document(
         )
 
     is_owner = doc.owner_id == membership.user_id
-    if require_owner and not is_owner:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the document owner can modify or delete this document.",
-        )
-
     if doc.visibility == DocumentVisibility.PRIVATE.value and not is_owner:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have permission to access this private document.",
+        )
+
+    is_family_owner = membership.role == FamilyRole.OWNER.value
+    if require_owner and not (is_owner or is_family_owner):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the document owner or family admin can modify or delete this document.",
         )
 
     return doc

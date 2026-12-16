@@ -233,3 +233,22 @@ def test_owner_only_shared_folders_and_member_upload_into_folder(client, db_sess
     )
     assert uploaded.status_code == 201
     assert uploaded.json()["folder_id"] == folder_id
+
+
+def test_owner_can_delete_member_family_shared_document(client, db_session):
+    owner, member, _, _ = _seed_family_with_two_members(db_session)
+
+    # Member uploads a FAMILY_SHARED document
+    set_authenticated_user(member.clerk_user_id, member.email, member.full_name)
+    uploaded = client.post(
+        "/api/v1/documents/upload",
+        files={"file": ("shared_bill.pdf", VALID_PDF_BYTES, "application/pdf")},
+        data={"visibility": "FAMILY_SHARED"},
+    )
+    assert uploaded.status_code == 201
+    doc_id = uploaded.json()["id"]
+
+    # Family owner/admin can delete that FAMILY_SHARED document
+    set_authenticated_user(owner.clerk_user_id, owner.email, owner.full_name)
+    deleted = client.delete(f"/api/v1/documents/{doc_id}")
+    assert deleted.status_code == 204
