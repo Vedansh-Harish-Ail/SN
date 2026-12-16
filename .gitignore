@@ -23,6 +23,8 @@ frontend/dist-ssr/
 .env
 .env.*
 !.env.example
+!backend/.env.production.example
+!frontend/.env.production.example
 
 # OS & Editors
 .DS_Store
