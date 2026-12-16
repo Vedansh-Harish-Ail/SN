@@ -1889,7 +1889,6 @@ export default function App() {
                 )}
 
                 </motion.div>
-              )
             )}
           </Show>
         </div>
