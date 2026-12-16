@@ -19,6 +19,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  MoreVertical,
   Plus,
   Search,
   Share2,
@@ -87,6 +88,7 @@ export default function App() {
   const [isDragging, setIsDragging] = useState(false);
   const [openingId, setOpeningId] = useState(null);
   const [sharingId, setSharingId] = useState(null);
+  const [openMenuDocId, setOpenMenuDocId] = useState(null);
   const [savingOfflineId, setSavingOfflineId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [docToDelete, setDocToDelete] = useState(null);
@@ -1182,21 +1184,16 @@ export default function App() {
       </aside>
 
       {/* Mobile Header */}
-      <header className="lg:hidden bg-white/95 backdrop-blur-sm border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between gap-2 sticky top-0 z-20">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <img src={logoIcon} alt="Swami Nilaya" className="w-9 h-9 shrink-0" />
-          <div className="min-w-0">
-            <span className="block text-[17px] font-bold text-[#0F172A] leading-tight truncate">
-              Swami Nilaya
-            </span>
-            <span className="block text-[12px] font-medium text-[#475569] leading-tight truncate">
-              {family ? family.name : "Family Vault"}
-            </span>
-          </div>
+      <header className="lg:hidden bg-white/95 backdrop-blur-sm border-b border-[#E2E8F0] px-[12px] py-[8px] flex items-center justify-between gap-2 sticky top-0 z-20">
+        <div className="flex items-center gap-[8px] min-w-0">
+          <img src={logoIcon} alt="Swami Nilaya" className="w-[28px] h-[28px] shrink-0" />
+          <span className="text-[16px] font-bold text-[#0F172A] leading-tight truncate">
+            Swami Nilaya
+          </span>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-[8px] shrink-0">
           <span
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold ${
+            className={`inline-flex items-center px-[8px] py-[2px] rounded-full text-[11px] font-semibold ${
               online ? "bg-[#DCFCE7] text-[#14532D]" : "bg-[#FEF3C7] text-[#78350F]"
             }`}
           >
@@ -1209,8 +1206,8 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 px-4 py-5 sm:p-8 lg:p-10 pb-28 lg:pb-10">
-        <div className="max-w-[1040px] mx-auto flex flex-col gap-7">
+      <main className="flex-1 min-w-0 px-[12px] py-[10px] sm:p-8 lg:p-10 pb-[74px] lg:pb-10">
+        <div className="max-w-[1040px] mx-auto flex flex-col gap-[12px] sm:gap-6">
           <Show when="signed-out">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
@@ -1292,11 +1289,11 @@ export default function App() {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2 }}
-                className="flex flex-col gap-7"
+                className="flex flex-col gap-[12px] sm:gap-6"
               >
                 {/* Page Header */}
                 <header>
-                  <h1 className="text-[28px] lg:text-[32px] font-bold text-[#0F172A] leading-tight">
+                  <h1 className="text-[20px] sm:text-[26px] lg:text-[30px] font-bold text-[#0F172A] leading-tight">
                     {navView === "FAMILY_SHARED"
                       ? "Family Shared"
                       : navView === "UPLOAD"
@@ -1305,15 +1302,6 @@ export default function App() {
                       ? "Saved for Offline"
                       : "My Documents"}
                   </h1>
-                  <p className="mt-1 text-[16px] lg:text-[18px] text-[#475569]">
-                    {navView === "FAMILY_SHARED"
-                      ? "Documents deliberately shared with your family."
-                      : navView === "UPLOAD"
-                      ? "Add a PDF or photo safely to your vault."
-                      : navView === "OFFLINE"
-                      ? "Available on this device even without internet."
-                      : "All your personal documents in one place."}
-                  </p>
                 </header>
 
                 {/* Upload Panel */}
@@ -1468,78 +1456,48 @@ export default function App() {
                   </section>
                 )}
 
-                {/* Search & Sort + Categories + Documents */}
+                {/* Search + Categories + Documents */}
                 {navView !== "UPLOAD" && (
                   <>
-                    <section className="flex flex-col sm:flex-row sm:items-end gap-4">
-                      <label className="flex-1 min-w-0 flex flex-col gap-2">
-                        <span className="text-[16px] font-semibold text-[#0F172A]">
-                          Find a Document
-                        </span>
-                        <div className="relative flex items-center">
-                          <Search className="w-5 h-5 text-[#475569] absolute left-4 pointer-events-none" />
-                          <input
-                            type="search"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Search Aadhaar, Passport, Medical..."
-                            className="w-full min-h-14 pl-12 pr-4 py-3 rounded-xl bg-white border-2 border-[#E2E8F0] text-[16px] focus:border-[#4F46E5] focus:outline-none"
-                          />
-                        </div>
-                      </label>
-
-                      <div className="w-full sm:w-auto flex flex-col gap-2">
-                        <span className="text-[16px] font-semibold text-[#0F172A]">Sort By</span>
-                        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-white border-2 border-[#E2E8F0] p-1 min-h-14">
-                          {[
-                            { value: "newest", label: "Newest" },
-                            { value: "name", label: "Name (A–Z)" },
-                          ].map((opt) => {
-                            const active = sortBy === opt.value;
-                            return (
-                              <button
-                                key={opt.value}
-                                type="button"
-                                onClick={() => setSortBy(opt.value)}
-                                className={`px-3.5 py-2 rounded-lg text-[15px] font-semibold transition-colors whitespace-nowrap ${
-                                  active
-                                    ? "bg-[#4F46E5] text-white shadow-sm"
-                                    : "text-[#475569] hover:bg-[#F1F5F9]"
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            );
-                          })}
-                        </div>
+                    <section>
+                      <div className="relative flex items-center">
+                        <Search className="w-[18px] h-[18px] text-[#475569] absolute left-[12px] pointer-events-none" />
+                        <input
+                          type="search"
+                          aria-label="Search documents"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search Aadhaar, Passport, Medical..."
+                          className="w-full h-[42px] pl-[38px] pr-[12px] rounded-xl bg-white border border-[#CBD5E1] text-[15px] focus:border-[#4F46E5] focus:outline-none"
+                        />
                       </div>
                     </section>
 
                     {navView !== "OFFLINE" && sharedFolders.length > 0 && (
-                      <section className="flex flex-col gap-3">
+                      <section className="flex flex-col gap-[6px]">
                         <div className="flex items-center justify-between gap-2">
-                          <h2 className="text-[20px] sm:text-[22px] font-bold text-[#0F172A]">
+                          <h2 className="text-[15px] sm:text-[18px] font-bold text-[#0F172A]">
                             Folders
                           </h2>
                           {selectedFolderId && (
                             <button
                               type="button"
                               onClick={() => setSelectedFolderId("")}
-                              className="text-[14px] font-semibold text-[#4F46E5] hover:underline"
+                              className="text-[13px] font-semibold text-[#4F46E5] hover:underline"
                             >
-                              Show All Folders
+                              Show All
                             </button>
                           )}
                         </div>
-                        <div className="flex flex-wrap gap-2.5">
+                        <div className="flex items-center gap-[8px] overflow-x-auto pb-1">
                           <motion.button
                             whileTap={{ scale: 0.96 }}
                             type="button"
                             onClick={() => setSelectedFolderId("")}
-                            className={`inline-flex items-center gap-2 min-h-12 px-4 py-2 rounded-xl border-2 text-[15px] font-semibold transition-colors ${
+                            className={`inline-flex items-center gap-1.5 h-[36px] px-[12px] rounded-lg border text-[14px] font-semibold shrink-0 transition-colors ${
                               selectedFolderId === ""
                                 ? "border-[#4F46E5] bg-[#4F46E5] text-white"
-                                : "border-[#E2E8F0] bg-white text-[#0F172A] hover:border-[#4F46E5]"
+                                : "border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#4F46E5]"
                             }`}
                           >
                             All
@@ -1559,16 +1517,16 @@ export default function App() {
                                 whileTap={{ scale: 0.96 }}
                                 type="button"
                                 onClick={() => setSelectedFolderId(active ? "" : folder.id)}
-                                className={`inline-flex items-center gap-2 min-h-12 px-4 py-2 rounded-xl border-2 text-[15px] font-semibold transition-colors ${
+                                className={`inline-flex items-center gap-1.5 h-[36px] px-[12px] rounded-lg border text-[14px] font-semibold shrink-0 transition-colors ${
                                   active
                                     ? "border-[#4F46E5] bg-[#4F46E5] text-white"
-                                    : "border-[#E2E8F0] bg-white text-[#0F172A] hover:border-[#4F46E5]"
+                                    : "border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#4F46E5]"
                                 }`}
                               >
-                                <Folder className="w-4 h-4 shrink-0" />
+                                <Folder className="w-[14px] h-[14px] shrink-0" />
                                 <span>{folder.name}</span>
                                 <span
-                                  className={`px-2 py-0.5 rounded-full text-[12px] font-bold ${
+                                  className={`px-[6px] py-[1px] rounded-full text-[11px] font-bold ${
                                     active
                                       ? "bg-white text-[#4F46E5]"
                                       : "bg-[#EEF2FF] text-[#4F46E5]"
@@ -1583,8 +1541,8 @@ export default function App() {
                       </section>
                     )}
 
-                    <section className="flex flex-col gap-3">
-                      <h2 className="text-[22px] font-bold text-[#0F172A]">
+                    <section className="flex flex-col gap-[8px]">
+                      <h2 className="text-[16px] sm:text-[19px] font-bold text-[#0F172A]">
                         Documents ({displayedDocs.length})
                       </h2>
 
@@ -1606,6 +1564,7 @@ export default function App() {
                               const isOpening = openingId === doc.id;
                               const isSharing = sharingId === doc.id;
                               const isSavingOffline = savingOfflineId === doc.id;
+                              const menuOpen = openMenuDocId === doc.id;
 
                               return (
                                 <motion.div
@@ -1614,113 +1573,143 @@ export default function App() {
                                   initial={{ opacity: 0, y: 10 }}
                                   animate={{ opacity: isDeleting ? 0.5 : 1, y: 0 }}
                                   exit={{ opacity: 0, x: -32, height: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0 }}
-                                  transition={{ duration: 0.22 }}
-                                  className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border-2 border-[#E2E8F0] shadow-sm overflow-hidden"
+                                  transition={{ duration: 0.2 }}
+                                  className={`w-full relative flex items-center justify-between gap-[10px] bg-white p-[12px] sm:p-4 rounded-xl border border-[#CBD5E1] shadow-sm ${
+                                    menuOpen ? "z-30" : "z-0"
+                                  }`}
                                 >
-                                  <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                                    <div className="w-12 h-12 rounded-xl bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center shrink-0">
-                                      <FileText className="w-6 h-6" />
+                                  <button
+                                    type="button"
+                                    disabled={isOpening || isDeleting}
+                                    onClick={() => handleOpenDocument(doc)}
+                                    className="flex items-center gap-[10px] min-w-0 flex-1 text-left disabled:opacity-60"
+                                  >
+                                    <div className="w-[40px] h-[40px] rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center shrink-0">
+                                      {isOpening ? (
+                                        <Loader2 className="w-[20px] h-[20px] animate-spin" />
+                                      ) : (
+                                        <FileText className="w-[20px] h-[20px]" />
+                                      )}
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                      <p className="text-[16px] sm:text-[18px] font-semibold text-[#0F172A] [overflow-wrap:anywhere] leading-snug">
+                                      <p className="text-[15px] sm:text-[16px] font-semibold text-[#0F172A] truncate leading-snug">
                                         {doc.original_filename}
                                       </p>
-                                      <div className="flex flex-wrap items-center gap-2 text-[14px] text-[#475569] mt-0.5">
+                                      <div className="flex flex-wrap items-center gap-x-[8px] gap-y-[2px] text-[12px] text-[#475569] mt-[2px]">
                                         {doc.folder_id && folderNameById[doc.folder_id] && (
-                                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2.5 py-0.5 text-[12px] font-semibold text-[#312E81]">
-                                            <Folder className="w-3 h-3" />
+                                          <span className="inline-flex items-center gap-1 rounded-md bg-[#EEF2FF] px-[6px] py-[1px] text-[11px] font-semibold text-[#312E81]">
+                                            <Folder className="w-[11px] h-[11px]" />
                                             {folderNameById[doc.folder_id]}
                                           </span>
                                         )}
-                                        <span>
-                                          {doc.visibility === "PRIVATE" ? "Private" : "Family Shared"}
-                                        </span>
-                                        <span>• {(doc.file_size / 1024).toFixed(1)} KB</span>
+                                        <span>{(doc.file_size / 1024).toFixed(0)} KB</span>
                                         {offlineIds.has(doc.id) && (
                                           <span className="text-[#15803D] font-semibold">
-                                            • Saved Offline
+                                            • Offline
                                           </span>
                                         )}
                                       </div>
                                     </div>
-                                  </div>
+                                  </button>
 
-                                  <div className="flex flex-wrap items-center gap-2.5">
-                                    <motion.button
-                                      whileTap={{ scale: 0.96 }}
+                                  <div className="relative shrink-0">
+                                    <button
                                       type="button"
-                                      disabled={isOpening || isDeleting}
-                                      onClick={() => handleOpenDocument(doc)}
-                                      className="inline-flex items-center gap-2 min-h-12 rounded-xl border-2 border-[#E2E8F0] px-4 py-2 text-[16px] font-semibold text-[#0F172A] hover:bg-[#F1F5F9] disabled:opacity-60"
+                                      aria-label={`More actions for ${doc.original_filename}`}
+                                      aria-expanded={menuOpen}
+                                      onClick={() =>
+                                        setOpenMenuDocId(menuOpen ? null : doc.id)
+                                      }
+                                      className="inline-flex items-center justify-center w-[40px] h-[40px] rounded-lg text-[#334155] hover:bg-[#F1F5F9] active:bg-[#E2E8F0]"
                                     >
-                                      {isOpening ? (
-                                        <Loader2 className="w-5 h-5 animate-spin" />
+                                      {isSharing || isSavingOffline || isDeleting ? (
+                                        <Loader2 className="w-[20px] h-[20px] animate-spin text-[#4F46E5]" />
                                       ) : (
-                                        <Download className="w-5 h-5" />
+                                        <MoreVertical className="w-[20px] h-[20px]" />
                                       )}
-                                      {isOpening ? "Opening..." : "Open"}
-                                    </motion.button>
+                                    </button>
 
-                                    <motion.button
-                                      whileTap={{ scale: 0.96 }}
-                                      type="button"
-                                      disabled={isSharing || isDeleting}
-                                      onClick={() => handleShareDocument(doc)}
-                                      className="inline-flex items-center gap-2 min-h-12 rounded-xl bg-emerald-50 border-2 border-emerald-200 px-4 py-2 text-[16px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
-                                    >
-                                      {isSharing ? (
-                                        <Loader2 className="w-5 h-5 animate-spin" />
-                                      ) : (
-                                        <Share2 className="w-5 h-5" />
-                                      )}
-                                      {isSharing ? "Sharing..." : "Share"}
-                                    </motion.button>
-
-                                    {online && !offlineIds.has(doc.id) && (
-                                      <motion.button
-                                        whileTap={{ scale: 0.96 }}
-                                        type="button"
-                                        disabled={isSavingOffline || isDeleting}
-                                        onClick={() => handleSaveOffline(doc)}
-                                        className="inline-flex items-center gap-2 min-h-12 rounded-xl bg-[#EEF2FF] px-4 py-2 text-[16px] font-semibold text-[#312E81] hover:bg-[#E0E7FF] disabled:opacity-60"
+                                    {menuOpen && (
+                                      <div
+                                        role="menu"
+                                        className="absolute right-0 top-[44px] w-[200px] rounded-xl bg-white border border-[#CBD5E1] shadow-xl py-[4px] z-40"
                                       >
-                                        {isSavingOffline ? (
-                                          <Loader2 className="w-5 h-5 animate-spin" />
-                                        ) : (
-                                          <HardDriveDownload className="w-5 h-5" />
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={isOpening || isDeleting}
+                                          onClick={() => {
+                                            setOpenMenuDocId(null);
+                                            handleOpenDocument(doc);
+                                          }}
+                                          className="w-full px-[14px] py-[10px] text-left text-[15px] font-medium text-[#0F172A] hover:bg-[#F1F5F9] flex items-center gap-[10px]"
+                                        >
+                                          <Download className="w-[18px] h-[18px] text-[#4F46E5]" />
+                                          Open
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={isSharing || isDeleting}
+                                          onClick={() => {
+                                            setOpenMenuDocId(null);
+                                            handleShareDocument(doc);
+                                          }}
+                                          className="w-full px-[14px] py-[10px] text-left text-[15px] font-medium text-emerald-800 hover:bg-emerald-50 flex items-center gap-[10px]"
+                                        >
+                                          <Share2 className="w-[18px] h-[18px] text-emerald-700" />
+                                          Share (WhatsApp)
+                                        </button>
+
+                                        {online && !offlineIds.has(doc.id) && (
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            disabled={isSavingOffline || isDeleting}
+                                            onClick={() => {
+                                              setOpenMenuDocId(null);
+                                              handleSaveOffline(doc);
+                                            }}
+                                            className="w-full px-[14px] py-[10px] text-left text-[15px] font-medium text-[#0F172A] hover:bg-[#F1F5F9] flex items-center gap-[10px]"
+                                          >
+                                            <HardDriveDownload className="w-[18px] h-[18px] text-[#4F46E5]" />
+                                            Save Offline
+                                          </button>
                                         )}
-                                        {isSavingOffline ? "Saving..." : "Save Offline"}
-                                      </motion.button>
-                                    )}
 
-                                    {offlineIds.has(doc.id) && (
-                                      <motion.button
-                                        whileTap={{ scale: 0.96 }}
-                                        type="button"
-                                        disabled={isDeleting}
-                                        onClick={() => handleRemoveOffline(doc)}
-                                        className="inline-flex items-center gap-2 min-h-12 rounded-xl bg-[#FEF3C7] px-4 py-2 text-[16px] font-semibold text-[#78350F] hover:bg-amber-200 disabled:opacity-60"
-                                      >
-                                        <CloudOff className="w-5 h-5" />
-                                        Remove Offline
-                                      </motion.button>
-                                    )}
-
-                                    {online && navView !== "OFFLINE" && (
-                                      <motion.button
-                                        whileTap={{ scale: 0.94 }}
-                                        type="button"
-                                        disabled={isDeleting}
-                                        aria-label={`Delete ${doc.original_filename}`}
-                                        onClick={() => setDocToDelete(doc)}
-                                        className="inline-flex items-center justify-center min-h-12 min-w-12 rounded-xl border-2 border-[#FECACA] px-3 py-2 text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-60"
-                                      >
-                                        {isDeleting ? (
-                                          <Loader2 className="w-5 h-5 animate-spin" />
-                                        ) : (
-                                          <Trash2 className="w-5 h-5" />
+                                        {offlineIds.has(doc.id) && (
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            disabled={isDeleting}
+                                            onClick={() => {
+                                              setOpenMenuDocId(null);
+                                              handleRemoveOffline(doc);
+                                            }}
+                                            className="w-full px-[14px] py-[10px] text-left text-[15px] font-medium text-[#78350F] hover:bg-[#FEF3C7] flex items-center gap-[10px]"
+                                          >
+                                            <CloudOff className="w-[18px] h-[18px] text-[#B45309]" />
+                                            Remove Offline
+                                          </button>
                                         )}
-                                      </motion.button>
+
+                                        {online && navView !== "OFFLINE" && (
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            disabled={isDeleting}
+                                            onClick={() => {
+                                              setOpenMenuDocId(null);
+                                              setDocToDelete(doc);
+                                            }}
+                                            className="w-full px-[14px] py-[10px] text-left text-[15px] font-medium text-[#B91C1C] hover:bg-[#FEE2E2] flex items-center gap-[10px] border-t border-[#E2E8F0]"
+                                          >
+                                            <Trash2 className="w-[18px] h-[18px] text-[#B91C1C]" />
+                                            Delete
+                                          </button>
+                                        )}
+                                      </div>
                                     )}
                                   </div>
                                 </motion.div>
@@ -1742,6 +1731,14 @@ export default function App() {
         </div>
       </main>
 
+      {/* Click-outside backdrop for 3-dot document menu */}
+      {openMenuDocId && (
+        <div
+          className="fixed inset-0 z-20"
+          onClick={() => setOpenMenuDocId(null)}
+        />
+      )}
+
       {/* Delete Confirmation Modal */}
       <DeleteConfirmModal
         doc={docToDelete}
@@ -1749,13 +1746,13 @@ export default function App() {
         onConfirm={handleConfirmDelete}
       />
 
-      {/* Mobile Bottom Navigation (Pure Tactile Buttons with Safe-Area Padding) */}
+      {/* Mobile Bottom Navigation (Compact Tactile Buttons with Safe-Area Padding) */}
       <Show when="signed-in">
         <nav
           aria-label="Mobile navigation"
           className={`lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-[#E2E8F0] grid ${
             canUsePrivate ? "grid-cols-4" : "grid-cols-3"
-          } gap-1.5 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-30 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]`}
+          } gap-[4px] px-[8px] pt-[5px] pb-[max(5px,env(safe-area-inset-bottom))] z-30 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]`}
         >
           {[
             ...(canUsePrivate ? [{ id: "MY_DOCS", label: "My Docs", icon: FolderOpen }] : []),
@@ -1772,13 +1769,13 @@ export default function App() {
                 whileTap={{ scale: 0.94 }}
                 onClick={() => setNavView(item.id)}
                 aria-current={active ? "page" : undefined}
-                className={`flex flex-col items-center justify-center min-h-[56px] rounded-xl px-1 py-1.5 text-[12px] font-semibold transition-colors ${
+                className={`flex flex-col items-center justify-center h-[44px] rounded-lg px-1 text-[11px] font-semibold transition-colors ${
                   active
                     ? "bg-[#EEF2FF] text-[#4F46E5]"
                     : "text-[#475569] hover:bg-[#F1F5F9]"
                 }`}
               >
-                <Icon className="w-5 h-5 mb-1 shrink-0" />
+                <Icon className="w-[18px] h-[18px] mb-[2px] shrink-0" />
                 <span className="truncate max-w-full leading-none">{item.label}</span>
               </motion.button>
             );
