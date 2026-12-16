@@ -33,6 +33,7 @@ import {
 import logoIcon from "./assets/logo-icon.svg";
 import { useToast } from "./components/AnimatedToast";
 import DeleteConfirmModal from "./components/DeleteConfirmModal";
+import DocumentThumbnail from "./components/DocumentThumbnail";
 import UploadSuccessCheck from "./components/UploadSuccessCheck";
 import { AppSplashLoader, VaultSkeleton } from "./components/VaultSkeleton";
 import { apiFetch, uploadWithProgress } from "./services/apiClient";
@@ -1641,13 +1642,12 @@ export default function App() {
                                     onClick={() => handleOpenDocument(doc)}
                                     className="flex items-center gap-[10px] min-w-0 flex-1 overflow-hidden text-left disabled:opacity-60"
                                   >
-                                    <div className="w-[40px] h-[40px] rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center shrink-0">
-                                      {isOpening ? (
-                                        <Loader2 className="w-[20px] h-[20px] animate-spin" />
-                                      ) : (
-                                        <FileText className="w-[20px] h-[20px]" />
-                                      )}
-                                    </div>
+                                    <DocumentThumbnail
+                                      doc={doc}
+                                      isOpening={isOpening}
+                                      getToken={getToken}
+                                      online={online}
+                                    />
                                     <div className="min-w-0 flex-1">
                                       <p className="text-[15px] sm:text-[16px] font-semibold text-[#0F172A] truncate leading-snug">
                                         {doc.original_filename}
