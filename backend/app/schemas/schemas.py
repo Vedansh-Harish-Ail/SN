@@ -50,9 +50,23 @@ class InvitationCreate(BaseModel):
 
 
 class InvitationOut(BaseModel):
-    invitation_id: str
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    family_id: uuid.UUID
     email: str
     status: str
+    created_at: datetime
+    expires_at: datetime
+    accepted_at: datetime | None = None
+
+
+class PendingInvitationOut(BaseModel):
+    has_pending_invitation: bool
+    invitation_id: uuid.UUID | None = None
+    family_id: uuid.UUID | None = None
+    family_name: str | None = None
+    expires_at: datetime | None = None
 
 
 class FolderCreate(BaseModel):

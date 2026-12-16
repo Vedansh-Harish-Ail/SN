@@ -49,6 +49,8 @@ export default function App() {
 
   const [online, setOnline] = useState(navigator.onLine);
   const [family, setFamily] = useState(null);
+  const [pendingInvitation, setPendingInvitation] = useState(null);
+  const [acceptingInvite, setAcceptingInvite] = useState(false);
   const [members, setMembers] = useState([]);
   const [folders, setFolders] = useState([]);
   const [familyNameInput, setFamilyNameInput] = useState("");
@@ -114,6 +116,7 @@ export default function App() {
       setLoading(true);
       const fam = await apiFetch("/families/me", getToken);
       setFamily(fam);
+      setPendingInvitation(null);
       const [docs, folderList] = await Promise.all([
         apiFetch("/documents", getToken),
         apiFetch("/folders", getToken),
@@ -139,6 +142,12 @@ export default function App() {
     } catch (err) {
       if (err.message.includes("do not belong to a family vault")) {
         setFamily(null);
+        try {
+          const pending = await apiFetch("/invitations/pending", getToken);
+          setPendingInvitation(pending?.has_pending_invitation ? pending : null);
+        } catch {
+          setPendingInvitation(null);
+        }
       } else {
         addToast({ type: "error", title: "Could Not Load Vault", message: err.message });
       }
@@ -155,6 +164,26 @@ export default function App() {
       welcomedRef.current = false;
     }
   }, [isLoaded, isSignedIn]);
+
+  async function handleAcceptInvitation() {
+    if (acceptingInvite) return;
+    try {
+      setAcceptingInvite(true);
+      const fam = await apiFetch("/invitations/accept", getToken, { method: "POST" });
+      setFamily(fam);
+      setPendingInvitation(null);
+      addToast({
+        type: "success",
+        title: "Joined Family Vault",
+        message: `Welcome to ${fam.name}!`,
+      });
+      await loadVault();
+    } catch (err) {
+      addToast({ type: "error", title: "Could Not Join Vault", message: err.message });
+    } finally {
+      setAcceptingInvite(false);
+    }
+  }
 
   async function handleCreateFamily(e) {
     e.preventDefault();
@@ -846,6 +875,32 @@ export default function App() {
           <Show when="signed-in">
             {loading && !family ? (
               <VaultSkeleton />
+            ) : !family && online && !loading && pendingInvitation ? (
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="max-w-lg mx-auto bg-white rounded-2xl border-2 border-[#C7D2FE] p-7 shadow-sm text-center"
+              >
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center mb-4">
+                  <Users className="w-7 h-7" />
+                </div>
+                <h1 className="text-[24px] font-bold text-[#0F172A]">
+                  Join {pendingInvitation.family_name}
+                </h1>
+                <p className="mt-2 text-[16px] text-[#475569]">
+                  You have been invited to join this family document vault. Tap below to enter.
+                </p>
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
+                  type="button"
+                  disabled={acceptingInvite}
+                  onClick={handleAcceptInvitation}
+                  className="mt-6 w-full min-h-14 rounded-xl bg-[#4F46E5] px-6 py-3 text-[18px] font-semibold text-white hover:bg-[#4338CA] disabled:opacity-60 inline-flex items-center justify-center gap-2"
+                >
+                  {acceptingInvite && <Loader2 className="w-5 h-5 animate-spin" />}
+                  {acceptingInvite ? "Joining Vault..." : "Join Family Vault"}
+                </motion.button>
+              </motion.div>
             ) : !family && online && !loading ? (
               <motion.form
                 initial={{ opacity: 0, y: 12 }}

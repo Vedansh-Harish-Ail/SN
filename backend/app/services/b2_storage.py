@@ -50,12 +50,13 @@ class B2StorageService:
     ) -> str:
         client = self._get_client()
         ttl = expires_in or self.settings.b2_presigned_url_expiry_seconds
+        safe_header_name = filename.replace('"', "").replace(";", "_")
         return client.generate_presigned_url(
             "get_object",
             Params={
                 "Bucket": self.settings.b2_bucket_name,
                 "Key": object_key,
-                "ResponseContentDisposition": f'inline; filename="{filename}"',
+                "ResponseContentDisposition": f'inline; filename="{safe_header_name}"',
             },
             ExpiresIn=ttl,
         )
