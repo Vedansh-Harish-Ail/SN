@@ -20,6 +20,7 @@ import {
   Lock,
   LogOut,
   MoreVertical,
+  Pencil,
   Plus,
   Search,
   Share2,
@@ -89,8 +90,12 @@ export default function App() {
   const [uploadSuccessName, setUploadSuccessName] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [openingId, setOpeningId] = useState(null);
+  const [downloadingId, setDownloadingId] = useState(null);
   const [sharingId, setSharingId] = useState(null);
   const [openMenuDocId, setOpenMenuDocId] = useState(null);
+  const [docToRename, setDocToRename] = useState(null);
+  const [renameInput, setRenameInput] = useState("");
+  const [renaming, setRenaming] = useState(false);
   const [savingOfflineId, setSavingOfflineId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [docToDelete, setDocToDelete] = useState(null);
@@ -326,6 +331,82 @@ export default function App() {
       addToast({ type: "error", title: "Could Not Open Document", message: err.message });
     } finally {
       setOpeningId(null);
+    }
+  }
+
+  async function handleDownloadDocument(doc) {
+    if (downloadingId === doc.id) return;
+    try {
+      setDownloadingId(doc.id);
+      let blob = null;
+      const offlineHit = await getOfflineDocument(doc.id);
+      if (offlineHit?.blob) {
+        blob = offlineHit.blob;
+      } else {
+        if (!navigator.onLine) {
+          throw new Error("Connect to the internet or save this document offline first.");
+        }
+        const data = await apiFetch(`/documents/${doc.id}/download-url`, getToken);
+        const res = await fetch(data.download_url);
+        if (!res.ok) throw new Error("Failed to download document.");
+        blob = await res.blob();
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = doc.original_filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      addToast({
+        type: "success",
+        title: "Download Started",
+        message: `Saving "${doc.original_filename}" to your device.`,
+      });
+    } catch (err) {
+      addToast({ type: "error", title: "Download Failed", message: err.message });
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  function openRenameModal(doc) {
+    setDocToRename(doc);
+    setRenameInput(doc.original_filename || "");
+  }
+
+  async function handleRenameDocument(e) {
+    e.preventDefault();
+    if (!docToRename || renaming) return;
+    let nextName = renameInput.trim();
+    if (!nextName) return;
+
+    const dotIdx = docToRename.original_filename?.lastIndexOf(".");
+    if (dotIdx > 0 && !nextName.includes(".")) {
+      nextName += docToRename.original_filename.slice(dotIdx);
+    }
+
+    try {
+      setRenaming(true);
+      const updated = await apiFetch(`/documents/${docToRename.id}`, getToken, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ original_filename: nextName }),
+      });
+      setDocuments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      setOfflineDocs((prev) => prev.map((d) => (d.id === updated.id ? { ...d, original_filename: updated.original_filename } : d)));
+      setDocToRename(null);
+      setRenameInput("");
+      addToast({
+        type: "success",
+        title: "Document Renamed",
+        message: `Renamed to "${updated.original_filename}".`,
+      });
+    } catch (err) {
+      addToast({ type: "error", title: "Rename Failed", message: err.message });
+    } finally {
+      setRenaming(false);
     }
   }
 
@@ -1620,6 +1701,7 @@ export default function App() {
                             {displayedDocs.map((doc) => {
                               const isDeleting = deletingId === doc.id;
                               const isOpening = openingId === doc.id;
+                              const isDownloading = downloadingId === doc.id;
                               const isSharing = sharingId === doc.id;
                               const isSavingOffline = savingOfflineId === doc.id;
                               const menuOpen = openMenuDocId === doc.id;
@@ -1679,7 +1761,7 @@ export default function App() {
                                       }
                                       className="inline-flex items-center justify-center w-[40px] h-[40px] rounded-lg text-[#334155] hover:bg-[#F1F5F9] active:bg-[#E2E8F0]"
                                     >
-                                      {isSharing || isSavingOffline || isDeleting ? (
+                                      {isDownloading || isSharing || isSavingOffline || isDeleting ? (
                                         <Loader2 className="w-[20px] h-[20px] animate-spin text-[#4F46E5]" />
                                       ) : (
                                         <MoreVertical className="w-[20px] h-[20px]" />
@@ -1689,21 +1771,37 @@ export default function App() {
                                     {menuOpen && (
                                       <div
                                         role="menu"
-                                        className="absolute right-0 top-[44px] w-[200px] rounded-xl bg-white border border-[#CBD5E1] shadow-xl py-[4px] z-40"
+                                        className="absolute right-0 top-[44px] w-[205px] rounded-xl bg-white border border-[#CBD5E1] shadow-xl py-[4px] z-40"
                                       >
                                         <button
                                           type="button"
                                           role="menuitem"
-                                          disabled={isOpening || isDeleting}
+                                          disabled={isDownloading || isDeleting}
                                           onClick={() => {
                                             setOpenMenuDocId(null);
-                                            handleOpenDocument(doc);
+                                            handleDownloadDocument(doc);
                                           }}
                                           className="w-full px-[14px] py-[10px] text-left text-[15px] font-medium text-[#0F172A] hover:bg-[#F1F5F9] flex items-center gap-[10px]"
                                         >
                                           <Download className="w-[18px] h-[18px] text-[#4F46E5]" />
-                                          Open
+                                          Download
                                         </button>
+
+                                        {online && navView !== "OFFLINE" && (
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            disabled={isDeleting}
+                                            onClick={() => {
+                                              setOpenMenuDocId(null);
+                                              openRenameModal(doc);
+                                            }}
+                                            className="w-full px-[14px] py-[10px] text-left text-[15px] font-medium text-[#0F172A] hover:bg-[#F1F5F9] flex items-center gap-[10px]"
+                                          >
+                                            <Pencil className="w-[18px] h-[18px] text-[#475569]" />
+                                            Rename
+                                          </button>
+                                        )}
 
                                         <button
                                           type="button"
@@ -1802,6 +1900,60 @@ export default function App() {
         onCancel={() => setDocToDelete(null)}
         onConfirm={handleConfirmDelete}
       />
+
+      {/* Rename Document Modal */}
+      <AnimatePresence>
+        {docToRename && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onClick={() => !renaming && setDocToRename(null)}
+          >
+            <motion.form
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={handleRenameDocument}
+              className="w-full max-w-md rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-2xl"
+            >
+              <h2 className="text-[18px] font-bold text-[#0F172A]">Rename Document</h2>
+              <p className="mt-1 text-[13px] text-[#475569]">
+                Enter a clear name so family members can find it easily.
+              </p>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={renameInput}
+                onChange={(e) => setRenameInput(e.target.value)}
+                placeholder="e.g., Father Aadhaar Card.pdf"
+                className="mt-4 w-full h-[46px] rounded-xl border-2 border-[#CBD5E1] px-3.5 text-[15px] focus:border-[#4F46E5] focus:outline-none"
+              />
+              <div className="mt-4 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={renaming}
+                  onClick={() => setDocToRename(null)}
+                  className="h-[42px] px-4 rounded-xl border border-[#CBD5E1] text-[14px] font-semibold text-[#334155] hover:bg-[#F1F5F9]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={renaming || !renameInput.trim()}
+                  className="h-[42px] px-5 rounded-xl bg-[#4F46E5] text-[14px] font-semibold text-white hover:bg-[#4338CA] disabled:opacity-60 inline-flex items-center gap-2"
+                >
+                  {renaming && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {renaming ? "Saving..." : "Save Name"}
+                </button>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Mobile Bottom Navigation (Compact Tactile Buttons with Safe-Area Padding) */}
       <Show when="signed-in">
