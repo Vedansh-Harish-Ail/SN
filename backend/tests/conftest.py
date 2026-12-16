@@ -67,11 +67,14 @@ def client(db_session, fake_storage):
     app.dependency_overrides.clear()
 
 
-def set_authenticated_user(clerk_user_id: str, email: str, full_name: str):
+def set_authenticated_user(
+    clerk_user_id: str, email: str, full_name: str, *, email_verified: bool = True
+):
     app.dependency_overrides[get_current_claims] = lambda: ClerkClaims(
         clerk_user_id=clerk_user_id,
         email=email,
         full_name=full_name,
+        email_verified=email_verified,
     )
 
 
