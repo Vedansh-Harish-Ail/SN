@@ -1888,10 +1888,8 @@ export default function App() {
                   </>
                 )}
 
-                <p className="text-[14px] text-[#475569]">
-                  Note: Documents saved offline remain stored in this browser&apos;s IndexedDB on your device until you manually remove them.
-                </p>
-              </motion.div>
+                </motion.div>
+              )
             )}
           </Show>
         </div>
