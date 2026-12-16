@@ -96,6 +96,7 @@ export default function App() {
 
   const welcomedRef = useRef(false);
   const pendingDeletesRef = useRef(new Map());
+  const preparedShareFilesRef = useRef(new Map());
 
   useEffect(() => {
     const onOnline = () => {
@@ -311,6 +312,20 @@ export default function App() {
 
   async function handleShareDocument(doc) {
     if (sharingId === doc.id) return;
+
+    const cachedFile = preparedShareFilesRef.current.get(doc.id);
+    if (cachedFile && navigator.canShare && navigator.canShare({ files: [cachedFile] })) {
+      try {
+        await navigator.share({
+          files: [cachedFile],
+          title: doc.original_filename,
+        });
+        return;
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+      }
+    }
+
     try {
       setSharingId(doc.id);
       let blob = null;
@@ -330,13 +345,31 @@ export default function App() {
       const file = new File([blob], doc.original_filename, {
         type: doc.mime_type || blob.type || "application/octet-stream",
       });
+      preparedShareFilesRef.current.set(doc.id, file);
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: doc.original_filename,
-        });
-        return;
+        try {
+          await navigator.share({
+            files: [file],
+            title: doc.original_filename,
+          });
+          return;
+        } catch (shareErr) {
+          if (shareErr?.name === "AbortError") return;
+          if (
+            shareErr?.name === "NotAllowedError" ||
+            String(shareErr?.message || "").toLowerCase().includes("gesture")
+          ) {
+            addToast({
+              type: "info",
+              title: "Ready to Share",
+              message: `File ready! Tap Share again on "${doc.original_filename}" to open WhatsApp.`,
+              duration: 6000,
+            });
+            return;
+          }
+          throw shareErr;
+        }
       }
 
       const objectUrl = URL.createObjectURL(blob);
