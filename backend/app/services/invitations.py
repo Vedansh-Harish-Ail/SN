@@ -23,6 +23,29 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 logger = logging.getLogger(__name__)
 
 
+def _extract_clerk_error_code(exc: Exception) -> str | None:
+    """Return the first Clerk error code if present on a Clerk SDK exception."""
+    data = getattr(exc, "data", None)
+    errors = getattr(data, "errors", None) if data is not None else None
+    if errors:
+        code = getattr(errors[0], "code", None)
+        if code:
+            return str(code)
+
+    body = getattr(exc, "body", None)
+    if isinstance(body, str) and body.strip():
+        try:
+            parsed = json.loads(body)
+            err_list = parsed.get("errors") if isinstance(parsed, dict) else None
+            if isinstance(err_list, list) and err_list and isinstance(err_list[0], dict):
+                code = err_list[0].get("code")
+                if code:
+                    return str(code)
+        except Exception:
+            pass
+    return None
+
+
 def _extract_clerk_error_detail(exc: Exception) -> str:
     """Return a concise, secret-free error message from a Clerk SDK exception."""
     data = getattr(exc, "data", None)
@@ -75,14 +98,32 @@ def normalize_email(email: str) -> str:
     return cleaned
 
 
+def _provision_clerk_user(clerk, *, email: str, family_id: uuid.UUID) -> None:
+    """Ensure the invited email has a passwordless-capable Clerk user in Restricted mode."""
+    existing = clerk.users.list(email_address=[email])
+    if existing:
+        return
+    clerk.users.create(
+        request={
+            "email_address": [email],
+            "skip_password_checks": True,
+            "skip_password_requirement": True,
+            "public_metadata": {
+                "family_id": str(family_id),
+                "role": FamilyRole.MEMBER.value,
+            },
+        }
+    )
+
+
 def send_clerk_invitation(
     settings: Settings,
     *,
     email: str,
     family_id: uuid.UUID,
     redirect_url: str | None = None,
-) -> None:
-    """Send an invitation email via Clerk's Backend API."""
+) -> str:
+    """Send an invitation email via Clerk, or provision in Restricted mode if custom domain is absent."""
     if not settings.clerk_secret_key:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -107,7 +148,18 @@ def send_clerk_invitation(
             effective_redirect = origin
     if effective_redirect:
         invite_request["redirect_url"] = effective_redirect
-    clerk.invitations.create(request=invite_request)
+    try:
+        clerk.invitations.create(request=invite_request)
+        return "emailed"
+    except Exception as exc:
+        if _extract_clerk_error_code(exc) == "feature_requires_custom_domain":
+            logger.info(
+                "Clerk invitations require a custom domain; provisioning invited user in Clerk for %s.",
+                email,
+            )
+            _provision_clerk_user(clerk, email=email, family_id=family_id)
+            return "provisioned"
+        raise
 
 
 def create_family_invitation(
@@ -163,11 +215,14 @@ def create_family_invitation(
     db.flush()
 
     try:
-        send_clerk_invitation(
-            settings,
-            email=email,
-            family_id=owner_membership.family_id,
-            redirect_url=redirect_url,
+        delivery_mode = (
+            send_clerk_invitation(
+                settings,
+                email=email,
+                family_id=owner_membership.family_id,
+                redirect_url=redirect_url,
+            )
+            or "emailed"
         )
     except HTTPException:
         db.rollback()
@@ -191,12 +246,17 @@ def create_family_invitation(
             family_id=owner_membership.family_id,
             actor_user_id=owner_membership.user_id,
             action="MEMBER_INVITED",
-            details={"invited_email": email, "invitation_id": str(invitation.id)},
+            details={
+                "invited_email": email,
+                "invitation_id": str(invitation.id),
+                "delivery_mode": delivery_mode,
+            },
             ip_address=ip_address,
         )
     )
     db.commit()
     db.refresh(invitation)
+    invitation.delivery_mode = delivery_mode
     return invitation
 
 

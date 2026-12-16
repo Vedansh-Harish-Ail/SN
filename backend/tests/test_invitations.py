@@ -209,3 +209,51 @@ def test_cross_family_isolation_after_joining(client, db_session, monkeypatch):
     # Member A cannot access Family B's FAMILY_SHARED document
     resp = client.get(f"/api/v1/documents/{doc_b.id}/download-url")
     assert resp.status_code == 404
+
+
+def test_custom_domain_fallback_provisions_clerk_user(client, db_session, monkeypatch):
+    owner, family = _create_owner_and_family(db_session)
+    created_users = []
+
+    class FakeErrorItem:
+        code = "feature_requires_custom_domain"
+        message = "Invitations requires a custom domain."
+        long_message = "Invitations requires a custom domain. Add a custom domain to unlock this feature."
+
+    class FakeClerkError(Exception):
+        class data:
+            errors = [FakeErrorItem()]
+
+    class FakeInvitations:
+        def create(self, *, request):
+            raise FakeClerkError()
+
+    class FakeUsers:
+        def list(self, *, email_address):
+            return []
+
+        def create(self, *, request):
+            created_users.append(request)
+            return {"id": "user_123"}
+
+    class FakeClerk:
+        def __init__(self, *, bearer_auth):
+            self.invitations = FakeInvitations()
+            self.users = FakeUsers()
+
+    monkeypatch.setattr("clerk_backend_api.Clerk", FakeClerk)
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "clerk_secret_key", "sk_test_dummy")
+
+    set_authenticated_user(owner.clerk_user_id, owner.email, owner.full_name)
+    resp = client.post("/api/v1/families/me/invitations", json={"email": "kuharish460@gmail.com"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["email"] == "kuharish460@gmail.com"
+    assert body["delivery_mode"] == "provisioned"
+    assert len(created_users) == 1
+    assert created_users[0]["email_address"] == ["kuharish460@gmail.com"]
+    assert created_users[0]["skip_password_requirement"] is True
+    assert created_users[0]["public_metadata"]["family_id"] == str(family.id)

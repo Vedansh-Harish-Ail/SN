@@ -394,16 +394,24 @@ export default function App() {
     if (inviting) return;
     try {
       setInviting(true);
-      await apiFetch("/families/me/invitations", getToken, {
+      const created = await apiFetch("/families/me/invitations", getToken, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: inviteEmail }),
       });
-      addToast({
-        type: "success",
-        title: "Invitation Sent",
-        message: `Invited ${inviteEmail} to your family vault.`,
-      });
+      if (created?.delivery_mode === "provisioned") {
+        addToast({
+          type: "success",
+          title: "Family Member Approved",
+          message: `${inviteEmail} can now open ${window.location.origin} and sign in with their email verification code.`,
+        });
+      } else {
+        addToast({
+          type: "success",
+          title: "Invitation Sent",
+          message: `Invited ${inviteEmail} to your family vault.`,
+        });
+      }
       setInviteEmail("");
     } catch (err) {
       addToast({ type: "error", title: "Invite Failed", message: err.message });

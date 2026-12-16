@@ -59,6 +59,7 @@ class InvitationOut(BaseModel):
     created_at: datetime
     expires_at: datetime
     accepted_at: datetime | None = None
+    delivery_mode: str = "emailed"
 
 
 class PendingInvitationOut(BaseModel):
