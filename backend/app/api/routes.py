@@ -4,13 +4,20 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.security import get_current_membership, get_current_user, require_family_owner
+from app.core.security import (
+    ClerkClaims,
+    get_current_claims,
+    get_current_membership,
+    get_current_user,
+    require_family_owner,
+)
 from app.database.session import get_db
 from app.models.models import (
     ActivityLog,
     Document,
     DocumentVisibility,
     Family,
+    FamilyInvitation,
     FamilyMember,
     FamilyRole,
     Folder,
@@ -29,12 +36,19 @@ from app.schemas.schemas import (
     InvitationCreate,
     InvitationOut,
     MemberPrivateAccessUpdate,
+    PendingInvitationOut,
     UserOut,
     VisibilityType,
 )
 from app.services.audit import record_activity
 from app.services.permissions import get_authorized_document, get_authorized_folder
 from app.services.b2_storage import B2StorageService, get_storage_service
+from app.services.invitations import (
+    accept_family_invitation,
+    create_family_invitation,
+    get_valid_pending_invitation,
+    revoke_family_invitation,
+)
 from app.utils.file_validation import sanitize_filename, validate_upload
 
 router = APIRouter()
@@ -57,6 +71,7 @@ def read_current_user(current_user: User = Depends(get_current_user)):
 def create_family(
     payload: FamilyCreate,
     request: Request,
+    claims: ClerkClaims = Depends(get_current_claims),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -65,6 +80,17 @@ def create_family(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="You already belong to a family vault.",
+        )
+
+    pending_inv, _ = get_valid_pending_invitation(
+        db,
+        email=claims.email,
+        email_verified=claims.email_verified,
+    )
+    if pending_inv is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You have a pending family invitation. Please accept it instead of creating a new family.",
         )
 
     family = Family(name=payload.name.strip(), created_by=current_user.id)
@@ -201,44 +227,90 @@ def invite_family_member(
     settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
 ):
-    if not settings.clerk_secret_key:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Clerk secret key is not configured.",
-        )
-
-    from clerk_backend_api import Clerk
-
-    clerk = Clerk(bearer_auth=settings.clerk_secret_key)
-    try:
-        invite_request: dict = {
-            "email_address": payload.email,
-            "public_metadata": {
-                "family_id": str(owner_membership.family_id),
-                "role": FamilyRole.MEMBER.value,
-            },
-        }
-        if payload.redirect_url:
-            invite_request["redirect_url"] = payload.redirect_url
-        invitation = clerk.invitations.create(request=invite_request)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Failed to send invitation through Clerk.",
-        ) from exc
-
-    record_activity(
+    return create_family_invitation(
         db,
-        family_id=owner_membership.family_id,
-        actor_user_id=owner_membership.user_id,
-        action="MEMBER_INVITED",
-        details={"invited_email": payload.email},
+        settings=settings,
+        owner_membership=owner_membership,
+        raw_email=payload.email,
+        redirect_url=payload.redirect_url,
         ip_address=request.client.host if request.client else None,
     )
-    return InvitationOut(
-        invitation_id=getattr(invitation, "id", "pending"),
-        email=payload.email,
-        status=getattr(invitation, "status", "pending"),
+
+
+@router.get("/families/me/invitations", response_model=list[InvitationOut], tags=["Families"])
+def list_family_invitations(
+    owner_membership: FamilyMember = Depends(require_family_owner),
+    db: Session = Depends(get_db),
+):
+    stmt = (
+        select(FamilyInvitation)
+        .where(FamilyInvitation.family_id == owner_membership.family_id)
+        .order_by(FamilyInvitation.created_at.desc())
+    )
+    return list(db.scalars(stmt).all())
+
+
+@router.post(
+    "/families/me/invitations/{invitation_id}/revoke",
+    response_model=InvitationOut,
+    tags=["Families"],
+)
+def revoke_invitation_endpoint(
+    invitation_id: uuid.UUID,
+    request: Request,
+    owner_membership: FamilyMember = Depends(require_family_owner),
+    db: Session = Depends(get_db),
+):
+    return revoke_family_invitation(
+        db,
+        owner_membership=owner_membership,
+        invitation_id=invitation_id,
+        ip_address=request.client.host if request.client else None,
+    )
+
+
+@router.get("/invitations/pending", response_model=PendingInvitationOut, tags=["Invitations"])
+def check_pending_invitation(
+    claims: ClerkClaims = Depends(get_current_claims),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    inv, family = get_valid_pending_invitation(
+        db,
+        email=claims.email,
+        email_verified=claims.email_verified,
+    )
+    if inv is None or family is None:
+        return PendingInvitationOut(has_pending_invitation=False)
+    return PendingInvitationOut(
+        has_pending_invitation=True,
+        invitation_id=inv.id,
+        family_id=family.id,
+        family_name=family.name,
+        expires_at=inv.expires_at,
+    )
+
+
+@router.post("/invitations/accept", response_model=FamilyOut, tags=["Invitations"])
+def accept_pending_invitation_endpoint(
+    request: Request,
+    claims: ClerkClaims = Depends(get_current_claims),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    family, membership = accept_family_invitation(
+        db,
+        current_user=current_user,
+        verified_email=claims.email,
+        email_verified=claims.email_verified,
+        ip_address=request.client.host if request.client else None,
+    )
+    can_private = membership.role == FamilyRole.OWNER.value or membership.can_use_private_docs
+    return FamilyOut(
+        id=family.id,
+        name=family.name,
+        role=membership.role,
+        can_use_private_docs=can_private,
     )
 
 
