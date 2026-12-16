@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+import json
+import logging
 import re
 import uuid
 
@@ -18,6 +20,41 @@ from app.models.models import (
 )
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+logger = logging.getLogger(__name__)
+
+
+def _extract_clerk_error_detail(exc: Exception) -> str:
+    """Return a concise, secret-free error message from a Clerk SDK exception."""
+    data = getattr(exc, "data", None)
+    errors = getattr(data, "errors", None) if data is not None else None
+    if errors:
+        first = errors[0]
+        msg = getattr(first, "long_message", None) or getattr(first, "message", None)
+        code = getattr(first, "code", None)
+        if msg and code:
+            return f"{msg} ({code})"
+        if msg:
+            return str(msg)
+
+    body = getattr(exc, "body", None)
+    if isinstance(body, str) and body.strip():
+        try:
+            parsed = json.loads(body)
+            err_list = parsed.get("errors") if isinstance(parsed, dict) else None
+            if isinstance(err_list, list) and err_list:
+                first = err_list[0]
+                if isinstance(first, dict):
+                    msg = first.get("long_message") or first.get("message")
+                    code = first.get("code")
+                    if msg and code:
+                        return f"{msg} ({code})"
+                    if msg:
+                        return str(msg)
+        except Exception:
+            pass
+
+    raw_msg = getattr(exc, "message", None) or str(exc)
+    return str(raw_msg).strip()[:300]
 
 
 def _utc_now() -> datetime:
@@ -57,13 +94,19 @@ def send_clerk_invitation(
     clerk = Clerk(bearer_auth=settings.clerk_secret_key)
     invite_request: dict = {
         "email_address": email,
+        "ignore_existing": True,
         "public_metadata": {
             "family_id": str(family_id),
             "role": FamilyRole.MEMBER.value,
         },
     }
-    if redirect_url:
-        invite_request["redirect_url"] = redirect_url
+    effective_redirect = redirect_url
+    if not effective_redirect and settings.frontend_origin:
+        origin = settings.frontend_origin.split(",")[0].strip()
+        if origin.startswith("https://") or origin.startswith("http://"):
+            effective_redirect = origin
+    if effective_redirect:
+        invite_request["redirect_url"] = effective_redirect
     clerk.invitations.create(request=invite_request)
 
 
@@ -131,9 +174,16 @@ def create_family_invitation(
         raise
     except Exception as exc:
         db.rollback()
+        clerk_detail = _extract_clerk_error_detail(exc)
+        logger.warning("Clerk invitation failed for %s: %s", email, clerk_detail)
+        detail = (
+            f"Failed to send invitation through Clerk: {clerk_detail}"
+            if clerk_detail
+            else "Failed to send invitation through Clerk."
+        )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Failed to send invitation through Clerk.",
+            detail=detail,
         ) from exc
 
     db.add(
