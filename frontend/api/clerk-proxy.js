@@ -4,8 +4,9 @@ export const config = {
 
 export default async function handler(request) {
   const url = new URL(request.url);
-  const clerkPath = url.searchParams.get("__clerk_path") || "";
+  const clerkPath = url.searchParams.get("__clerk_path") || url.searchParams.get("path") || "";
   url.searchParams.delete("__clerk_path");
+  url.searchParams.delete("path");
 
   const query = url.searchParams.toString();
   const normalizedPath = clerkPath.startsWith("/") ? clerkPath : `/${clerkPath}`;
