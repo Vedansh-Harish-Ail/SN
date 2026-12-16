@@ -84,6 +84,7 @@ export default function App() {
   const [inviting, setInviting] = useState(false);
   const [uploadingFileName, setUploadingFileName] = useState("");
   const [uploadPercent, setUploadPercent] = useState(0);
+  const [uploadBatch, setUploadBatch] = useState(null);
   const [uploadSuccessName, setUploadSuccessName] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [openingId, setOpeningId] = useState(null);
@@ -220,73 +221,90 @@ export default function App() {
     }
   }
 
-  async function processFileUpload(file) {
-    if (!file || uploadingFileName) return;
-    setUploadingFileName(file.name);
-    setUploadPercent(0);
+  async function processFilesUpload(fileList) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (files.length === 0 || uploadingFileName) return;
+
     setUploadSuccessName("");
+    let uploadedCount = 0;
+    const failed = [];
 
-    let b2ProgressTimer = null;
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("visibility", visibility);
-      if (uploadFolderId) {
-        formData.append("folder_id", uploadFolderId);
-      }
-
-      await uploadWithProgress("/documents/upload", getToken, formData, (pct) => {
-        // Stage 1 (0% -> 45%): real browser-to-API transfer
-        const mapped = Math.min(45, Math.round(pct * 0.45));
-        setUploadPercent((prev) => Math.max(prev, mapped));
-        if (pct >= 100 && !b2ProgressTimer) {
-          // Stage 2 (45% -> 92%): smooth progression while API stores in Backblaze B2
-          b2ProgressTimer = setInterval(() => {
-            setUploadPercent((prev) => {
-              if (prev >= 92) return 92;
-              const step = prev < 75 ? 4 : 2;
-              return Math.min(92, prev + step);
-            });
-          }, 150);
-        }
-      });
-
-      if (b2ProgressTimer) clearInterval(b2ProgressTimer);
-      setUploadPercent(100);
-      await new Promise((r) => setTimeout(r, 200));
-
-      setUploadingFileName("");
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
+      setUploadingFileName(file.name);
+      setUploadBatch({ current: i + 1, total: files.length });
       setUploadPercent(0);
-      setUploadSuccessName(file.name);
+
+      let b2ProgressTimer = null;
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("visibility", visibility);
+        if (uploadFolderId) {
+          formData.append("folder_id", uploadFolderId);
+        }
+
+        await uploadWithProgress("/documents/upload", getToken, formData, (pct) => {
+          const mapped = Math.min(45, Math.round(pct * 0.45));
+          setUploadPercent((prev) => Math.max(prev, mapped));
+          if (pct >= 100 && !b2ProgressTimer) {
+            b2ProgressTimer = setInterval(() => {
+              setUploadPercent((prev) => {
+                if (prev >= 92) return 92;
+                const step = prev < 75 ? 4 : 2;
+                return Math.min(92, prev + step);
+              });
+            }, 150);
+          }
+        });
+
+        if (b2ProgressTimer) clearInterval(b2ProgressTimer);
+        setUploadPercent(100);
+        uploadedCount += 1;
+        await new Promise((r) => setTimeout(r, 150));
+      } catch (err) {
+        if (b2ProgressTimer) clearInterval(b2ProgressTimer);
+        failed.push(`${file.name}: ${err.message}`);
+      }
+    }
+
+    setUploadingFileName("");
+    setUploadBatch(null);
+    setUploadPercent(0);
+
+    if (uploadedCount > 0) {
+      const summaryLabel =
+        uploadedCount === 1 ? files[0].name : `${uploadedCount} documents`;
+      setUploadSuccessName(summaryLabel);
       addToast({
-        type: "success",
-        title: "Document Uploaded",
-        message: `"${file.name}" saved safely.`,
+        type: failed.length > 0 ? "warning" : "success",
+        title: failed.length > 0 ? "Partial Upload Complete" : "Documents Uploaded",
+        message:
+          failed.length > 0
+            ? `${uploadedCount} uploaded, ${failed.length} failed (${failed[0]}).`
+            : `${summaryLabel} saved safely.`,
       });
       await loadVault();
       setTimeout(() => {
         setUploadSuccessName("");
         setNavView(visibility === "PRIVATE" ? "MY_DOCS" : "FAMILY_SHARED");
       }, 1300);
-    } catch (err) {
-      if (b2ProgressTimer) clearInterval(b2ProgressTimer);
-      setUploadingFileName("");
-      setUploadPercent(0);
-      addToast({ type: "error", title: "Upload Failed", message: err.message });
+    } else if (failed.length > 0) {
+      addToast({ type: "error", title: "Upload Failed", message: failed[0] });
     }
   }
 
   function handleFileInputChange(e) {
-    const file = e.target.files?.[0];
-    if (file) processFileUpload(file);
+    const files = e.target.files;
+    if (files && files.length > 0) processFilesUpload(files);
     e.target.value = "";
   }
 
   function handleDrop(e) {
     e.preventDefault();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) processFileUpload(file);
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) processFilesUpload(files);
   }
 
   async function handleOpenDocument(doc) {
@@ -1436,6 +1454,11 @@ export default function App() {
                         >
                           <Loader2 className="w-10 h-10 text-[#4F46E5] animate-spin shrink-0" />
                           <div className="w-full min-w-0 text-center">
+                            {uploadBatch && uploadBatch.total > 1 && (
+                              <p className="text-[13px] font-bold uppercase tracking-wide text-[#4F46E5] mb-1">
+                                File {uploadBatch.current} of {uploadBatch.total}
+                              </p>
+                            )}
                             <p className="text-[17px] sm:text-[18px] font-semibold text-[#0F172A] [overflow-wrap:anywhere]">
                               Uploading &ldquo;{uploadingFileName}&rdquo;...
                             </p>
@@ -1474,11 +1497,12 @@ export default function App() {
                         >
                           <Upload className="w-10 h-10 text-[#4F46E5]" />
                           <span className="text-[18px] font-semibold text-[#0F172A] text-center">
-                            Tap or drag &amp; drop a PDF, PNG, JPEG, or WebP file
+                            Tap or drag &amp; drop one or more PDF, PNG, JPEG, or WebP files
                           </span>
-                          <span className="text-[14px] text-[#475569]">Maximum size: 25 MB</span>
+                          <span className="text-[14px] text-[#475569]">Maximum size: 25 MB per file</span>
                           <input
                             type="file"
+                            multiple
                             accept=".pdf,image/png,image/jpeg,image/webp"
                             onChange={handleFileInputChange}
                             className="hidden"
