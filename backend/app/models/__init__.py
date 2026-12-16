@@ -3,9 +3,11 @@ from app.models.models import (
     Document,
     DocumentVisibility,
     Family,
+    FamilyInvitation,
     FamilyMember,
     FamilyRole,
     Folder,
+    InvitationStatus,
     User,
 )
 
@@ -14,6 +16,8 @@ __all__ = [
     "Family",
     "FamilyMember",
     "FamilyRole",
+    "FamilyInvitation",
+    "InvitationStatus",
     "Folder",
     "Document",
     "DocumentVisibility",
