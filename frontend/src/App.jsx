@@ -1371,29 +1371,29 @@ export default function App() {
                 {/* Upload Panel */}
                 {navView === "UPLOAD" && online && (
                   <section className="bg-white rounded-2xl border-2 border-[#E2E8F0] p-6 sm:p-8 shadow-sm flex flex-col gap-6">
-                    <div>
-                      <label className="block text-[16px] font-semibold text-[#0F172A] mb-2">
-                        Who can see this document?
-                      </label>
-                      <div className="grid sm:grid-cols-2 gap-3">
-                        <motion.button
-                          whileTap={{ scale: 0.98 }}
-                          type="button"
-                          onClick={() => setVisibility("FAMILY_SHARED")}
-                          className={`flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-colors ${
-                            visibility === "FAMILY_SHARED"
-                              ? "border-[#2563EB] bg-[#EFF6FF]"
-                              : "border-[#E2E8F0] bg-white"
-                          }`}
-                        >
-                          <Users className="w-6 h-6 text-[#2563EB] shrink-0" />
-                          <div>
-                            <p className="text-[16px] font-semibold text-[#0F172A]">Share with Family</p>
-                            <p className="text-[14px] text-[#475569]">Invited family members can view</p>
-                          </div>
-                        </motion.button>
+                    {canUsePrivate && (
+                      <div>
+                        <label className="block text-[16px] font-semibold text-[#0F172A] mb-2">
+                          Who can see this document?
+                        </label>
+                        <div className="grid sm:grid-cols-2 gap-3">
+                          <motion.button
+                            whileTap={{ scale: 0.98 }}
+                            type="button"
+                            onClick={() => setVisibility("FAMILY_SHARED")}
+                            className={`flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-colors ${
+                              visibility === "FAMILY_SHARED"
+                                ? "border-[#2563EB] bg-[#EFF6FF]"
+                                : "border-[#E2E8F0] bg-white"
+                            }`}
+                          >
+                            <Users className="w-6 h-6 text-[#2563EB] shrink-0" />
+                            <div>
+                              <p className="text-[16px] font-semibold text-[#0F172A]">Share with Family</p>
+                              <p className="text-[14px] text-[#475569]">Invited family members can view</p>
+                            </div>
+                          </motion.button>
 
-                        {canUsePrivate && (
                           <motion.button
                             whileTap={{ scale: 0.98 }}
                             type="button"
@@ -1410,9 +1410,9 @@ export default function App() {
                               <p className="text-[14px] text-[#475569]">Only you can open this file</p>
                             </div>
                           </motion.button>
-                        )}
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     {sharedFolders.length > 0 && (
                       <div>
