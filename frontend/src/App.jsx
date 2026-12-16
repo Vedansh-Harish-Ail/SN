@@ -371,21 +371,32 @@ export default function App() {
     }
   }
 
+  function splitFilename(filename) {
+    const raw = filename || "";
+    const dotIdx = raw.lastIndexOf(".");
+    if (dotIdx > 0 && dotIdx < raw.length - 1) {
+      return { base: raw.slice(0, dotIdx), ext: raw.slice(dotIdx) };
+    }
+    return { base: raw, ext: "" };
+  }
+
   function openRenameModal(doc) {
     setDocToRename(doc);
-    setRenameInput(doc.original_filename || "");
+    const { base } = splitFilename(doc.original_filename);
+    setRenameInput(base);
   }
 
   async function handleRenameDocument(e) {
     e.preventDefault();
     if (!docToRename || renaming) return;
-    let nextName = renameInput.trim();
-    if (!nextName) return;
-
-    const dotIdx = docToRename.original_filename?.lastIndexOf(".");
-    if (dotIdx > 0 && !nextName.includes(".")) {
-      nextName += docToRename.original_filename.slice(dotIdx);
+    const { ext } = splitFilename(docToRename.original_filename);
+    let cleanBase = renameInput.trim();
+    if (!cleanBase) return;
+    if (ext && cleanBase.toLowerCase().endsWith(ext.toLowerCase())) {
+      cleanBase = cleanBase.slice(0, -ext.length).trim();
     }
+    if (!cleanBase) return;
+    const nextName = `${cleanBase}${ext}`;
 
     try {
       setRenaming(true);
@@ -1923,15 +1934,25 @@ export default function App() {
               <p className="mt-1 text-[13px] text-[#475569]">
                 Enter a clear name so family members can find it easily.
               </p>
-              <input
-                type="text"
-                required
-                autoFocus
-                value={renameInput}
-                onChange={(e) => setRenameInput(e.target.value)}
-                placeholder="e.g., Father Aadhaar Card.pdf"
-                className="mt-4 w-full h-[46px] rounded-xl border-2 border-[#CBD5E1] px-3.5 text-[15px] focus:border-[#4F46E5] focus:outline-none"
-              />
+              <div className="mt-4 flex items-stretch rounded-xl border-2 border-[#CBD5E1] focus-within:border-[#4F46E5] overflow-hidden bg-white">
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={renameInput}
+                  onChange={(e) => setRenameInput(e.target.value)}
+                  placeholder="e.g., Father Aadhaar Card"
+                  className="flex-1 min-w-0 h-[46px] px-3.5 text-[15px] focus:outline-none"
+                />
+                {splitFilename(docToRename.original_filename).ext && (
+                  <span
+                    aria-label="Locked file extension"
+                    className="inline-flex items-center px-3.5 bg-[#F1F5F9] border-l border-[#E2E8F0] text-[14px] font-semibold text-[#475569] select-none shrink-0"
+                  >
+                    {splitFilename(docToRename.original_filename).ext}
+                  </span>
+                )}
+              </div>
               <div className="mt-4 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
