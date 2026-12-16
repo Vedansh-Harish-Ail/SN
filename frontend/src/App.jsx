@@ -1342,17 +1342,30 @@ export default function App() {
                 transition={{ duration: 0.2 }}
                 className="flex flex-col gap-[12px] sm:gap-6"
               >
-                {/* Page Header */}
-                <header>
-                  <h1 className="text-[20px] sm:text-[26px] lg:text-[30px] font-bold text-[#0F172A] leading-tight">
+                {/* Page Header + Inline Search */}
+                <header className="flex items-center justify-between gap-[10px] min-w-0">
+                  <h1 className="text-[18px] sm:text-[26px] lg:text-[30px] font-bold text-[#0F172A] leading-tight shrink-0">
                     {navView === "FAMILY_SHARED"
                       ? "Family Shared"
                       : navView === "UPLOAD"
                       ? "Upload Document"
                       : navView === "OFFLINE"
-                      ? "Saved for Offline"
+                      ? "Offline Docs"
                       : "My Documents"}
                   </h1>
+                  {navView !== "UPLOAD" && (
+                    <div className="relative flex items-center flex-1 min-w-0 max-w-[320px]">
+                      <Search className="w-[16px] h-[16px] text-[#475569] absolute left-[10px] pointer-events-none" />
+                      <input
+                        type="search"
+                        aria-label="Search documents"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search..."
+                        className="w-full h-[38px] pl-[32px] pr-[10px] rounded-xl bg-white border border-[#CBD5E1] text-[14px] focus:border-[#4F46E5] focus:outline-none"
+                      />
+                    </div>
+                  )}
                 </header>
 
                 {/* Upload Panel */}
@@ -1513,22 +1526,9 @@ export default function App() {
                   </section>
                 )}
 
-                {/* Search + Categories + Documents */}
+                {/* Categories + Documents */}
                 {navView !== "UPLOAD" && (
                   <>
-                    <section>
-                      <div className="relative flex items-center">
-                        <Search className="w-[18px] h-[18px] text-[#475569] absolute left-[12px] pointer-events-none" />
-                        <input
-                          type="search"
-                          aria-label="Search documents"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search Aadhaar, Passport, Medical..."
-                          className="w-full h-[42px] pl-[38px] pr-[12px] rounded-xl bg-white border border-[#CBD5E1] text-[15px] focus:border-[#4F46E5] focus:outline-none"
-                        />
-                      </div>
-                    </section>
 
                     {navView !== "OFFLINE" && sharedFolders.length > 0 && (
                       <section className="flex flex-col gap-[6px]">
