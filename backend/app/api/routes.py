@@ -36,6 +36,7 @@ from app.schemas.schemas import (
     InvitationCreate,
     InvitationOut,
     MemberPrivateAccessUpdate,
+    MemberRoleUpdate,
     PendingInvitationOut,
     UserOut,
     VisibilityType,
@@ -217,6 +218,106 @@ def update_member_private_access(
         ),
         joined_at=member.joined_at,
     )
+
+
+@router.patch(
+    "/families/me/members/{member_id}/role",
+    response_model=FamilyMemberOut,
+    tags=["Families"],
+)
+def update_member_role(
+    member_id: uuid.UUID,
+    payload: MemberRoleUpdate,
+    request: Request,
+    owner_membership: FamilyMember = Depends(require_family_owner),
+    db: Session = Depends(get_db),
+):
+    row = db.execute(
+        select(FamilyMember, User)
+        .join(User, User.id == FamilyMember.user_id)
+        .where(
+            FamilyMember.id == member_id,
+            FamilyMember.family_id == owner_membership.family_id,
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family member not found.")
+
+    member, user = row
+    if member.id == owner_membership.id and payload.role != FamilyRole.OWNER.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot remove your own owner role.",
+        )
+
+    member.role = payload.role
+    if payload.role == FamilyRole.OWNER.value:
+        member.can_use_private_docs = True
+    db.commit()
+    db.refresh(member)
+
+    record_activity(
+        db,
+        family_id=owner_membership.family_id,
+        actor_user_id=owner_membership.user_id,
+        action="MEMBER_ROLE_UPDATED",
+        details={"member_email": user.email, "role": member.role},
+        ip_address=request.client.host if request.client else None,
+    )
+    return FamilyMemberOut(
+        id=member.id,
+        user_id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        role=member.role,
+        can_use_private_docs=(
+            member.role == FamilyRole.OWNER.value or member.can_use_private_docs
+        ),
+        joined_at=member.joined_at,
+    )
+
+
+@router.delete(
+    "/families/me/members/{member_id}",
+    tags=["Families"],
+)
+def remove_family_member(
+    member_id: uuid.UUID,
+    request: Request,
+    owner_membership: FamilyMember = Depends(require_family_owner),
+    db: Session = Depends(get_db),
+):
+    row = db.execute(
+        select(FamilyMember, User)
+        .join(User, User.id == FamilyMember.user_id)
+        .where(
+            FamilyMember.id == member_id,
+            FamilyMember.family_id == owner_membership.family_id,
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family member not found.")
+
+    member, user = row
+    if member.id == owner_membership.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot remove yourself from the family vault.",
+        )
+
+    member_email = user.email
+    db.delete(member)
+    db.commit()
+
+    record_activity(
+        db,
+        family_id=owner_membership.family_id,
+        actor_user_id=owner_membership.user_id,
+        action="MEMBER_REMOVED",
+        details={"member_email": member_email},
+        ip_address=request.client.host if request.client else None,
+    )
+    return {"status": "removed", "member_id": str(member_id)}
 
 
 @router.post("/families/me/invitations", response_model=InvitationOut, tags=["Families"])

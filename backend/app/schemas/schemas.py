@@ -44,6 +44,10 @@ class MemberPrivateAccessUpdate(BaseModel):
     can_use_private_docs: bool
 
 
+class MemberRoleUpdate(BaseModel):
+    role: Literal["OWNER", "MEMBER"]
+
+
 class InvitationCreate(BaseModel):
     email: str = Field(min_length=5, max_length=320)
     redirect_url: str | None = None

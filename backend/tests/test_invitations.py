@@ -257,3 +257,48 @@ def test_custom_domain_fallback_provisions_clerk_user(client, db_session, monkey
     assert created_users[0]["email_address"] == ["kuharish460@gmail.com"]
     assert created_users[0]["skip_password_requirement"] is True
     assert created_users[0]["public_metadata"]["family_id"] == str(family.id)
+
+
+def test_owner_can_promote_demote_and_remove_member(client, db_session, monkeypatch):
+    owner, family = _create_owner_and_family(db_session)
+    monkeypatch.setattr("app.services.invitations.send_clerk_invitation", lambda *args, **kwargs: "emailed")
+
+    set_authenticated_user(owner.clerk_user_id, owner.email, owner.full_name)
+    client.post("/api/v1/families/me/invitations", json={"email": "coowner@swami.test"})
+
+    set_authenticated_user("clerk_co", "coowner@swami.test", "Co Owner", email_verified=True)
+    assert client.post("/api/v1/invitations/accept").status_code == 200
+
+    set_authenticated_user(owner.clerk_user_id, owner.email, owner.full_name)
+    members = client.get("/api/v1/families/me/members").json()
+    co_member = next(m for m in members if m["email"] == "coowner@swami.test")
+    owner_member = next(m for m in members if m["email"] == owner.email)
+
+    # Owner cannot demote self
+    self_demote = client.patch(
+        f"/api/v1/families/me/members/{owner_member['id']}/role",
+        json={"role": "MEMBER"},
+    )
+    assert self_demote.status_code == 400
+
+    # Promote member to OWNER (co-owner)
+    promoted = client.patch(
+        f"/api/v1/families/me/members/{co_member['id']}/role",
+        json={"role": "OWNER"},
+    )
+    assert promoted.status_code == 200
+    assert promoted.json()["role"] == "OWNER"
+    assert promoted.json()["can_use_private_docs"] is True
+
+    # Owner cannot remove self
+    self_remove = client.delete(f"/api/v1/families/me/members/{owner_member['id']}")
+    assert self_remove.status_code == 400
+
+    # Remove the member
+    removed = client.delete(f"/api/v1/families/me/members/{co_member['id']}")
+    assert removed.status_code == 200
+    assert removed.json()["status"] == "removed"
+
+    # Removed user no longer has family access
+    set_authenticated_user("clerk_co", "coowner@swami.test", "Co Owner", email_verified=True)
+    assert client.get("/api/v1/families/me").status_code == 403

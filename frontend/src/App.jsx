@@ -52,6 +52,12 @@ export default function App() {
   const [pendingInvitation, setPendingInvitation] = useState(null);
   const [acceptingInvite, setAcceptingInvite] = useState(false);
   const [members, setMembers] = useState([]);
+  const [invitations, setInvitations] = useState([]);
+  const [selectedMemberId, setSelectedMemberId] = useState(null);
+  const [confirmRemoveMemberId, setConfirmRemoveMemberId] = useState(null);
+  const [updatingRoleMemberId, setUpdatingRoleMemberId] = useState(null);
+  const [removingMemberId, setRemovingMemberId] = useState(null);
+  const [revokingInviteId, setRevokingInviteId] = useState(null);
   const [folders, setFolders] = useState([]);
   const [familyNameInput, setFamilyNameInput] = useState("");
   const [documents, setDocuments] = useState([]);
@@ -124,8 +130,12 @@ export default function App() {
       setDocuments(docs);
       setFolders(folderList);
       if (fam.role === "OWNER") {
-        const memberList = await apiFetch("/families/me/members", getToken);
+        const [memberList, invitationList] = await Promise.all([
+          apiFetch("/families/me/members", getToken),
+          apiFetch("/families/me/invitations", getToken),
+        ]);
         setMembers(memberList);
+        setInvitations(invitationList);
       }
       if (!fam.can_use_private_docs && navView === "MY_DOCS") {
         setNavView("FAMILY_SHARED");
@@ -399,6 +409,7 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: inviteEmail }),
       });
+      setInvitations((prev) => [created, ...prev.filter((i) => i.id !== created.id)]);
       if (created?.delivery_mode === "provisioned") {
         addToast({
           type: "success",
@@ -444,6 +455,80 @@ export default function App() {
       addToast({ type: "error", title: "Update Failed", message: err.message });
     } finally {
       setTogglingMemberId(null);
+    }
+  }
+
+  async function handleToggleRole(member) {
+    if (updatingRoleMemberId === member.id) return;
+    const nextRole = member.role === "OWNER" ? "MEMBER" : "OWNER";
+    try {
+      setUpdatingRoleMemberId(member.id);
+      const updated = await apiFetch(
+        `/families/me/members/${member.id}/role`,
+        getToken,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: nextRole }),
+        }
+      );
+      setMembers((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+      addToast({
+        type: "success",
+        title: "Role Updated",
+        message:
+          nextRole === "OWNER"
+            ? `${member.email} is now a Co-Owner.`
+            : `${member.email} is now a standard Member.`,
+      });
+    } catch (err) {
+      addToast({ type: "error", title: "Role Update Failed", message: err.message });
+    } finally {
+      setUpdatingRoleMemberId(null);
+    }
+  }
+
+  async function handleRemoveMember(member) {
+    if (removingMemberId === member.id) return;
+    try {
+      setRemovingMemberId(member.id);
+      await apiFetch(`/families/me/members/${member.id}`, getToken, {
+        method: "DELETE",
+      });
+      setMembers((prev) => prev.filter((m) => m.id !== member.id));
+      setSelectedMemberId(null);
+      setConfirmRemoveMemberId(null);
+      addToast({
+        type: "success",
+        title: "Member Removed",
+        message: `${member.email} no longer has access to ${family?.name}.`,
+      });
+    } catch (err) {
+      addToast({ type: "error", title: "Remove Failed", message: err.message });
+    } finally {
+      setRemovingMemberId(null);
+    }
+  }
+
+  async function handleRevokeInvitation(inv) {
+    if (revokingInviteId === inv.id) return;
+    try {
+      setRevokingInviteId(inv.id);
+      const updated = await apiFetch(
+        `/families/me/invitations/${inv.id}/revoke`,
+        getToken,
+        { method: "POST" }
+      );
+      setInvitations((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+      addToast({
+        type: "success",
+        title: "Invitation Revoked",
+        message: `Cancelled invitation for ${inv.email}.`,
+      });
+    } catch (err) {
+      addToast({ type: "error", title: "Revoke Failed", message: err.message });
+    } finally {
+      setRevokingInviteId(null);
     }
   }
 
@@ -582,6 +667,216 @@ export default function App() {
                 {inviting ? "Sending Invite..." : "Send Invite"}
               </button>
             </form>
+
+            <div className="mt-6">
+              <h3 className="text-[15px] font-bold text-[#0F172A]">
+                Family Members &amp; Invitations
+              </h3>
+              <p className="mt-0.5 text-[12px] text-[#475569]">
+                Click an active member&apos;s email to manage Co-Owner, Private Docs, or remove access.
+              </p>
+
+              <div className="mt-3 flex flex-col gap-2">
+                {members.map((member) => {
+                  const isSelf =
+                    member.email.toLowerCase() ===
+                    (user?.primaryEmailAddress?.emailAddress || "").toLowerCase();
+                  const isCoOwner = member.role === "OWNER";
+                  const expanded = selectedMemberId === member.id;
+                  const roleBusy = updatingRoleMemberId === member.id;
+                  const privBusy = togglingMemberId === member.id;
+                  const removeBusy = removingMemberId === member.id;
+
+                  return (
+                    <div
+                      key={member.id}
+                      className="rounded-xl border border-[#E2E8F0] bg-white overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMemberId(expanded ? null : member.id);
+                          setConfirmRemoveMemberId(null);
+                        }}
+                        className="w-full p-3 flex items-center justify-between gap-2 text-left hover:bg-[#F8FAFC] transition"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[14px] font-semibold text-[#0F172A] truncate">
+                            {member.email}
+                            {isSelf ? " (You)" : ""}
+                          </p>
+                          <p className="text-[12px] text-[#475569] truncate">
+                            {member.full_name || "Family Member"} •{" "}
+                            {isCoOwner ? "Co-Owner (Admin)" : "Member"}
+                          </p>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[12px] font-semibold shrink-0">
+                          Active
+                        </span>
+                      </button>
+
+                      {expanded && (
+                        <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] p-3 flex flex-col gap-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <p className="text-[13px] font-semibold text-[#0F172A]">
+                                Co-Owner / Admin Permission
+                              </p>
+                              <p className="text-[11px] text-[#475569]">
+                                Can invite members, manage folders, and edit permissions.
+                              </p>
+                            </div>
+                            {isSelf ? (
+                              <span className="px-2.5 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-[11px] font-semibold shrink-0">
+                                Owner (You)
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                role="switch"
+                                disabled={roleBusy}
+                                aria-checked={isCoOwner}
+                                onClick={() => handleToggleRole(member)}
+                                className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors disabled:opacity-50 ${
+                                  isCoOwner ? "bg-[#4F46E5]" : "bg-slate-300"
+                                }`}
+                              >
+                                <span
+                                  className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow transition ${
+                                    isCoOwner ? "translate-x-5" : "translate-x-0"
+                                  }`}
+                                />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <p className="text-[13px] font-semibold text-[#0F172A]">
+                                Private Documents (&ldquo;My Documents&rdquo;)
+                              </p>
+                              <p className="text-[11px] text-[#475569]">
+                                Allow personal private document storage.
+                              </p>
+                            </div>
+                            {isCoOwner ? (
+                              <span className="px-2.5 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-[11px] font-semibold shrink-0">
+                                Always On
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                role="switch"
+                                disabled={privBusy}
+                                aria-checked={member.can_use_private_docs}
+                                onClick={() => handleTogglePrivateAccess(member)}
+                                className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors disabled:opacity-50 ${
+                                  member.can_use_private_docs ? "bg-[#16A34A]" : "bg-slate-300"
+                                }`}
+                              >
+                                <span
+                                  className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow transition ${
+                                    member.can_use_private_docs ? "translate-x-5" : "translate-x-0"
+                                  }`}
+                                />
+                              </button>
+                            )}
+                          </div>
+
+                          {!isSelf && (
+                            <div className="pt-2 border-t border-[#E2E8F0]">
+                              {confirmRemoveMemberId === member.id ? (
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[12px] font-semibold text-rose-700">
+                                    Remove {member.email}?
+                                  </span>
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmRemoveMemberId(null)}
+                                      className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white text-[12px] font-semibold text-[#334155]"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={removeBusy}
+                                      onClick={() => handleRemoveMember(member)}
+                                      className="px-3 py-1.5 rounded-lg bg-rose-600 text-[12px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50 inline-flex items-center gap-1"
+                                    >
+                                      {removeBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                                      Confirm Remove
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmRemoveMemberId(member.id)}
+                                  className="w-full py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-[13px] font-semibold hover:bg-rose-100 inline-flex items-center justify-center gap-1.5"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                  Remove Member
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {invitations
+                  .filter(
+                    (inv) =>
+                      inv.status !== "ACCEPTED" &&
+                      !members.some((m) => m.email.toLowerCase() === inv.email.toLowerCase())
+                  )
+                  .map((inv) => {
+                    const isPending = inv.status === "PENDING";
+                    const revoking = revokingInviteId === inv.id;
+                    return (
+                      <div
+                        key={inv.id}
+                        className="rounded-xl border border-[#E2E8F0] bg-white p-3 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[14px] font-semibold text-[#0F172A] truncate">
+                            {inv.email}
+                          </p>
+                          <p className="text-[12px] text-[#475569]">
+                            {isPending
+                              ? "Has not logged in yet"
+                              : `Invitation ${inv.status.toLowerCase()}`}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[12px] font-semibold border ${
+                              isPending
+                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                : "bg-slate-100 text-slate-600 border-slate-200"
+                            }`}
+                          >
+                            {isPending ? "Pending" : inv.status}
+                          </span>
+                          {isPending && (
+                            <button
+                              type="button"
+                              disabled={revoking}
+                              onClick={() => handleRevokeInvitation(inv)}
+                              className="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-700 text-[12px] font-semibold hover:bg-rose-50 disabled:opacity-50"
+                            >
+                              {revoking ? "..." : "Revoke"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
           </div>
         </UserButton.UserProfilePage>
       )}
