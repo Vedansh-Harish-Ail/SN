@@ -13,6 +13,7 @@ export default async function handler(request) {
 
   const headers = new Headers(request.headers);
   headers.delete("host");
+  headers.delete("content-length");
   headers.set("Clerk-Proxy-Url", `https://${url.host}/__clerk`);
   if (process.env.CLERK_SECRET_KEY) {
     headers.set("Clerk-Secret-Key", process.env.CLERK_SECRET_KEY);
@@ -31,7 +32,7 @@ export default async function handler(request) {
     redirect: "manual",
   };
   if (request.method !== "GET" && request.method !== "HEAD") {
-    init.body = request.body;
+    init.body = await request.arrayBuffer();
   }
 
   return fetch(targetUrl, init);
