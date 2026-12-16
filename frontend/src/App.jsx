@@ -1598,7 +1598,7 @@ export default function App() {
                       </section>
                     )}
 
-                    <section className="flex flex-col gap-[8px]">
+                    <section className="flex flex-col gap-[8px] min-w-0 w-full">
                       <h2 className="text-[16px] sm:text-[19px] font-bold text-[#0F172A]">
                         Documents ({displayedDocs.length})
                       </h2>
@@ -1614,7 +1614,7 @@ export default function App() {
                           No documents found here yet.
                         </motion.div>
                       ) : (
-                        <div className="grid gap-3">
+                        <div className="flex flex-col gap-[10px] min-w-0 w-full">
                           <AnimatePresence initial={false}>
                             {displayedDocs.map((doc) => {
                               const isDeleting = deletingId === doc.id;
@@ -1639,7 +1639,7 @@ export default function App() {
                                     type="button"
                                     disabled={isOpening || isDeleting}
                                     onClick={() => handleOpenDocument(doc)}
-                                    className="flex items-center gap-[10px] min-w-0 flex-1 text-left disabled:opacity-60"
+                                    className="flex items-center gap-[10px] min-w-0 flex-1 overflow-hidden text-left disabled:opacity-60"
                                   >
                                     <div className="w-[40px] h-[40px] rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center shrink-0">
                                       {isOpening ? (
