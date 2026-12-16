@@ -2,11 +2,15 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/__clerk/:path*",
-      "destination": "https://frontend-api.clerk.dev/:path*"
+      "source": "/__clerk",
+      "destination": "/api/clerk-proxy"
     },
     {
-      "source": "/((?!__clerk/|assets/|manifest\\.webmanifest|sw\\.js|robots\\.txt|favicon\\.svg|pwa-icon\\.svg).*)",
+      "source": "/__clerk/:path*",
+      "destination": "/api/clerk-proxy?__clerk_path=:path*"
+    },
+    {
+      "source": "/((?!__clerk|api/|assets/|manifest\\.webmanifest|sw\\.js|robots\\.txt|favicon\\.svg|pwa-icon\\.svg).*)",
       "destination": "/index.html"
     }
   ],
