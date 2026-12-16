@@ -39,6 +39,7 @@ from app.schemas.schemas import (
     MemberRoleUpdate,
     PendingInvitationOut,
     UserOut,
+    VaultBootstrapOut,
     VisibilityType,
 )
 from app.services.audit import record_activity
@@ -138,6 +139,92 @@ def get_my_family(
         name=family.name,
         role=membership.role,
         can_use_private_docs=can_private,
+    )
+
+
+@router.get("/vault/bootstrap", response_model=VaultBootstrapOut, tags=["Families"])
+def get_vault_bootstrap(
+    membership: FamilyMember = Depends(get_current_membership),
+    db: Session = Depends(get_db),
+):
+    """Return family, folders, documents (and owner members/invitations) in one round-trip."""
+    family = db.scalar(select(Family).where(Family.id == membership.family_id))
+    if family is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found.")
+
+    can_private = membership.role == FamilyRole.OWNER.value or membership.can_use_private_docs
+    family_out = FamilyOut(
+        id=family.id,
+        name=family.name,
+        role=membership.role,
+        can_use_private_docs=can_private,
+    )
+
+    folders = list(
+        db.scalars(
+            select(Folder)
+            .where(
+                Folder.family_id == membership.family_id,
+                or_(
+                    Folder.visibility == DocumentVisibility.FAMILY_SHARED.value,
+                    Folder.owner_id == membership.user_id,
+                ),
+            )
+            .order_by(Folder.name.asc())
+        ).all()
+    )
+
+    documents = list(
+        db.scalars(
+            select(Document)
+            .where(
+                Document.family_id == membership.family_id,
+                or_(
+                    Document.visibility == DocumentVisibility.FAMILY_SHARED.value,
+                    Document.owner_id == membership.user_id,
+                ),
+            )
+            .order_by(Document.created_at.desc())
+        ).all()
+    )
+
+    members: list[FamilyMemberOut] = []
+    invitations: list[FamilyInvitation] = []
+    if membership.role == FamilyRole.OWNER.value:
+        rows = db.execute(
+            select(FamilyMember, User)
+            .join(User, User.id == FamilyMember.user_id)
+            .where(FamilyMember.family_id == membership.family_id)
+            .order_by(FamilyMember.joined_at.asc())
+        ).all()
+        members = [
+            FamilyMemberOut(
+                id=member.id,
+                user_id=user.id,
+                email=user.email,
+                full_name=user.full_name,
+                role=member.role,
+                can_use_private_docs=(
+                    member.role == FamilyRole.OWNER.value or member.can_use_private_docs
+                ),
+                joined_at=member.joined_at,
+            )
+            for member, user in rows
+        ]
+        invitations = list(
+            db.scalars(
+                select(FamilyInvitation)
+                .where(FamilyInvitation.family_id == membership.family_id)
+                .order_by(FamilyInvitation.created_at.desc())
+            ).all()
+        )
+
+    return VaultBootstrapOut(
+        family=family_out,
+        documents=documents,
+        folders=folders,
+        members=members,
+        invitations=invitations,
     )
 
 
@@ -412,6 +499,92 @@ def accept_pending_invitation_endpoint(
         name=family.name,
         role=membership.role,
         can_use_private_docs=can_private,
+    )
+
+
+@router.get("/vault/bootstrap", response_model=VaultBootstrapOut, tags=["Families"])
+def get_vault_bootstrap(
+    membership: FamilyMember = Depends(get_current_membership),
+    db: Session = Depends(get_db),
+):
+    """Return family, folders, documents (and owner members/invitations) in one round-trip."""
+    family = db.scalar(select(Family).where(Family.id == membership.family_id))
+    if family is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found.")
+
+    can_private = membership.role == FamilyRole.OWNER.value or membership.can_use_private_docs
+    family_out = FamilyOut(
+        id=family.id,
+        name=family.name,
+        role=membership.role,
+        can_use_private_docs=can_private,
+    )
+
+    folders = list(
+        db.scalars(
+            select(Folder)
+            .where(
+                Folder.family_id == membership.family_id,
+                or_(
+                    Folder.visibility == DocumentVisibility.FAMILY_SHARED.value,
+                    Folder.owner_id == membership.user_id,
+                ),
+            )
+            .order_by(Folder.name.asc())
+        ).all()
+    )
+
+    documents = list(
+        db.scalars(
+            select(Document)
+            .where(
+                Document.family_id == membership.family_id,
+                or_(
+                    Document.visibility == DocumentVisibility.FAMILY_SHARED.value,
+                    Document.owner_id == membership.user_id,
+                ),
+            )
+            .order_by(Document.created_at.desc())
+        ).all()
+    )
+
+    members: list[FamilyMemberOut] = []
+    invitations: list[FamilyInvitation] = []
+    if membership.role == FamilyRole.OWNER.value:
+        rows = db.execute(
+            select(FamilyMember, User)
+            .join(User, User.id == FamilyMember.user_id)
+            .where(FamilyMember.family_id == membership.family_id)
+            .order_by(FamilyMember.joined_at.asc())
+        ).all()
+        members = [
+            FamilyMemberOut(
+                id=member.id,
+                user_id=user.id,
+                email=user.email,
+                full_name=user.full_name,
+                role=member.role,
+                can_use_private_docs=(
+                    member.role == FamilyRole.OWNER.value or member.can_use_private_docs
+                ),
+                joined_at=member.joined_at,
+            )
+            for member, user in rows
+        ]
+        invitations = list(
+            db.scalars(
+                select(FamilyInvitation)
+                .where(FamilyInvitation.family_id == membership.family_id)
+                .order_by(FamilyInvitation.created_at.desc())
+            ).all()
+        )
+
+    return VaultBootstrapOut(
+        family=family_out,
+        documents=documents,
+        folders=folders,
+        members=members,
+        invitations=invitations,
     )
 
 

@@ -1,10 +1,48 @@
 import { useEffect, useState } from "react";
 import { FileSpreadsheet, FileText, Image as ImageIcon, Loader2 } from "lucide-react";
 import { apiFetch } from "../services/apiClient";
-import { getOfflineDocument } from "../services/offlineStore";
+import {
+  getCachedThumbnail,
+  getOfflineDocument,
+  saveCachedThumbnail,
+} from "../services/offlineStore";
 
-// Cache presigned thumbnail URLs in memory for the current session to avoid redundant API calls.
+// Cache presigned or object thumbnail URLs in memory for the current session.
 const thumbnailUrlCache = new Map();
+
+function isLowBandwidthConnection() {
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if (!conn) return false;
+  if (conn.saveData) return true;
+  return conn.effectiveType === "slow-2g" || conn.effectiveType === "2g";
+}
+
+async function createTinyThumbnailBlob(blob) {
+  if (typeof createImageBitmap !== "function") return blob;
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const maxDim = 96;
+    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close?.();
+      return blob;
+    }
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close?.();
+    const out = await new Promise((resolve) =>
+      canvas.toBlob((res) => resolve(res), "image/webp", 0.72)
+    );
+    return out || blob;
+  } catch {
+    return blob;
+  }
+}
 
 function getFileTypeMeta(doc) {
   const mime = (doc.mime_type || "").toLowerCase();
@@ -78,9 +116,22 @@ export default function DocumentThumbnail({ doc, isOpening, getToken, online }) 
       }
 
       try {
+        const cachedThumbBlob = await getCachedThumbnail(doc.id);
+        if (cachedThumbBlob && !cancelled) {
+          createdObjectUrl = URL.createObjectURL(cachedThumbBlob);
+          setThumbUrl(createdObjectUrl);
+          return;
+        }
+      } catch {
+        // Ignore IndexedDB thumbnail read errors
+      }
+
+      try {
         const offlineHit = await getOfflineDocument(doc.id);
         if (offlineHit?.blob && !cancelled) {
-          createdObjectUrl = URL.createObjectURL(offlineHit.blob);
+          const tiny = await createTinyThumbnailBlob(offlineHit.blob);
+          saveCachedThumbnail(doc.id, tiny).catch(() => {});
+          createdObjectUrl = URL.createObjectURL(tiny);
           setThumbUrl(createdObjectUrl);
           return;
         }
@@ -88,13 +139,28 @@ export default function DocumentThumbnail({ doc, isOpening, getToken, online }) 
         // Ignore IndexedDB read errors and fall back to network if online
       }
 
-      if (!online) return;
+      if (!online || isLowBandwidthConnection()) return;
 
       try {
         const data = await apiFetch(`/documents/${doc.id}/download-url`, getToken);
         if (!cancelled && data?.download_url) {
+          try {
+            const imgRes = await fetch(data.download_url);
+            if (imgRes.ok) {
+              const rawBlob = await imgRes.blob();
+              const tiny = await createTinyThumbnailBlob(rawBlob);
+              saveCachedThumbnail(doc.id, tiny).catch(() => {});
+              if (!cancelled) {
+                createdObjectUrl = URL.createObjectURL(tiny);
+                setThumbUrl(createdObjectUrl);
+              }
+              return;
+            }
+          } catch {
+            // CORS or fetch error fallback: use presigned URL directly
+          }
           thumbnailUrlCache.set(doc.id, data.download_url);
-          setThumbUrl(data.download_url);
+          if (!cancelled) setThumbUrl(data.download_url);
         }
       } catch {
         // Keep clean icon fallback if thumbnail URL fails

@@ -252,3 +252,21 @@ def test_owner_can_delete_member_family_shared_document(client, db_session):
     set_authenticated_user(owner.clerk_user_id, owner.email, owner.full_name)
     deleted = client.delete(f"/api/v1/documents/{doc_id}")
     assert deleted.status_code == 204
+
+
+def test_vault_bootstrap_returns_family_docs_folders_and_respects_role(client, db_session):
+    owner, member, _, _ = _seed_family_with_two_members(db_session)
+
+    # Member sees family + documents/folders, but empty members/invitations
+    set_authenticated_user(member.clerk_user_id, member.email, member.full_name)
+    member_boot = client.get("/api/v1/vault/bootstrap")
+    assert member_boot.status_code == 200
+    assert member_boot.json()["family"]["role"] == "MEMBER"
+    assert member_boot.json()["members"] == []
+
+    # Owner sees family + members list
+    set_authenticated_user(owner.clerk_user_id, owner.email, owner.full_name)
+    owner_boot = client.get("/api/v1/vault/bootstrap")
+    assert owner_boot.status_code == 200
+    assert owner_boot.json()["family"]["role"] == "OWNER"
+    assert len(owner_boot.json()["members"]) == 2

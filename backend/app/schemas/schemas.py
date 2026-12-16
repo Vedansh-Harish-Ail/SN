@@ -131,3 +131,11 @@ class ActivityLogOut(BaseModel):
     action: str
     details: dict | None
     created_at: datetime
+
+
+class VaultBootstrapOut(BaseModel):
+    family: FamilyOut
+    documents: list[DocumentOut]
+    folders: list[FolderOut]
+    members: list[FamilyMemberOut] = []
+    invitations: list[InvitationOut] = []

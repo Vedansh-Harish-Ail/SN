@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   Show,
   SignIn,
@@ -33,17 +33,20 @@ import {
 } from "lucide-react";
 import logoIcon from "./assets/logo-icon.svg";
 import { useToast } from "./components/AnimatedToast";
-import DeleteConfirmModal from "./components/DeleteConfirmModal";
 import DocumentThumbnail from "./components/DocumentThumbnail";
 import UploadSuccessCheck from "./components/UploadSuccessCheck";
 import { AppSplashLoader, VaultSkeleton } from "./components/VaultSkeleton";
 import { apiFetch, uploadWithProgress } from "./services/apiClient";
 import {
+  getCachedVaultBootstrap,
   getOfflineDocument,
   listOfflineDocuments,
   removeOfflineDocument,
+  saveCachedVaultBootstrap,
   saveDocumentOffline,
 } from "./services/offlineStore";
+
+const DeleteConfirmModal = lazy(() => import("./components/DeleteConfirmModal"));
 
 export default function App() {
   const { isLoaded, isSignedIn, getToken } = useAuth();
@@ -129,26 +132,42 @@ export default function App() {
 
   async function loadVault(showWelcome = false) {
     await refreshOffline();
-    if (!navigator.onLine || !isLoaded || !isSignedIn) return;
+    if (!isLoaded || !isSignedIn) return;
+
+    const userCacheKey = user?.id || "default";
+    let hydratedFromCache = false;
+    if (!family) {
+      try {
+        const cached = await getCachedVaultBootstrap(userCacheKey);
+        if (cached?.family) {
+          hydratedFromCache = true;
+          setFamily(cached.family);
+          setDocuments(cached.documents || []);
+          setFolders(cached.folders || []);
+          setMembers(cached.members || []);
+          setInvitations(cached.invitations || []);
+        }
+      } catch {
+        // Ignore cache read error
+      }
+    }
+
+    if (!navigator.onLine) return;
     try {
-      setLoading(true);
-      const fam = await apiFetch("/families/me", getToken);
+      if (!hydratedFromCache && !family) {
+        setLoading(true);
+      }
+      const data = await apiFetch("/vault/bootstrap", getToken);
+      const fam = data.family;
       setFamily(fam);
       setPendingInvitation(null);
-      const [docs, folderList] = await Promise.all([
-        apiFetch("/documents", getToken),
-        apiFetch("/folders", getToken),
-      ]);
-      setDocuments(docs);
-      setFolders(folderList);
+      setDocuments(data.documents || []);
+      setFolders(data.folders || []);
       if (fam.role === "OWNER") {
-        const [memberList, invitationList] = await Promise.all([
-          apiFetch("/families/me/members", getToken),
-          apiFetch("/families/me/invitations", getToken),
-        ]);
-        setMembers(memberList);
-        setInvitations(invitationList);
+        setMembers(data.members || []);
+        setInvitations(data.invitations || []);
       }
+      saveCachedVaultBootstrap(userCacheKey, data).catch(() => {});
       if (!fam.can_use_private_docs && navView === "MY_DOCS") {
         setNavView("FAMILY_SHARED");
       }
@@ -1903,11 +1922,13 @@ export default function App() {
       )}
 
       {/* Delete Confirmation Modal */}
-      <DeleteConfirmModal
-        doc={docToDelete}
-        onCancel={() => setDocToDelete(null)}
-        onConfirm={handleConfirmDelete}
-      />
+      <Suspense fallback={null}>
+        <DeleteConfirmModal
+          doc={docToDelete}
+          onCancel={() => setDocToDelete(null)}
+          onConfirm={handleConfirmDelete}
+        />
+      </Suspense>
 
       {/* Rename Document Modal */}
       <AnimatePresence>
