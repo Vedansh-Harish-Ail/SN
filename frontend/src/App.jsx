@@ -91,6 +91,9 @@ export default function App() {
   const [uploadPercent, setUploadPercent] = useState(0);
   const [uploadBatch, setUploadBatch] = useState(null);
   const [uploadSuccessName, setUploadSuccessName] = useState("");
+  const [pendingUploadFiles, setPendingUploadFiles] = useState([]);
+  const [pendingUploadName, setPendingUploadName] = useState("");
+  const [showAllPendingFiles, setShowAllPendingFiles] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [openingId, setOpeningId] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
@@ -322,9 +325,62 @@ export default function App() {
     }
   }
 
+  function stageFilesForUpload(fileList) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (files.length === 0 || uploadingFileName) return;
+    setUploadSuccessName("");
+    setPendingUploadFiles(files);
+    setShowAllPendingFiles(false);
+    if (files.length === 1) {
+      setPendingUploadName(splitFilename(files[0].name).base);
+    } else {
+      setPendingUploadName("");
+    }
+  }
+
+  function handleCancelPendingUpload() {
+    setPendingUploadFiles([]);
+    setPendingUploadName("");
+    setShowAllPendingFiles(false);
+  }
+
+  function handleConfirmPendingUpload(e) {
+    e.preventDefault();
+    if (pendingUploadFiles.length === 0 || uploadingFileName) return;
+
+    if (pendingUploadFiles.length === 1) {
+      const original = pendingUploadFiles[0];
+      const { ext } = splitFilename(original.name);
+      let cleanBase = pendingUploadName.trim();
+      if (!cleanBase) return;
+      if (ext && cleanBase.toLowerCase().endsWith(ext.toLowerCase())) {
+        cleanBase = cleanBase.slice(0, -ext.length).trim();
+      }
+      if (!cleanBase) return;
+      const finalName = `${cleanBase}${ext}`;
+      const finalFile =
+        finalName === original.name
+          ? original
+          : new File([original], finalName, {
+              type: original.type,
+              lastModified: original.lastModified,
+            });
+      setPendingUploadFiles([]);
+      setPendingUploadName("");
+      processFilesUpload([finalFile]);
+      return;
+    }
+
+    const batch = [...pendingUploadFiles];
+    setPendingUploadFiles([]);
+    setPendingUploadName("");
+    setShowAllPendingFiles(false);
+    processFilesUpload(batch);
+  }
+
   function handleFileInputChange(e) {
     const files = e.target.files;
-    if (files && files.length > 0) processFilesUpload(files);
+    if (files && files.length > 0) stageFilesForUpload(files);
     e.target.value = "";
   }
 
@@ -332,7 +388,7 @@ export default function App() {
     e.preventDefault();
     setIsDragging(false);
     const files = e.dataTransfer.files;
-    if (files && files.length > 0) processFilesUpload(files);
+    if (files && files.length > 0) stageFilesForUpload(files);
   }
 
   async function handleOpenDocument(doc) {
@@ -1666,6 +1722,116 @@ export default function App() {
                             />
                           </div>
                         </motion.div>
+                      ) : pendingUploadFiles.length > 0 ? (
+                        <motion.form
+                          key="confirm-upload"
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -6 }}
+                          onSubmit={handleConfirmPendingUpload}
+                          className="rounded-2xl border-2 border-[#4F46E5] bg-[#EEF2FF]/40 p-5 sm:p-7 flex flex-col gap-4"
+                        >
+                          {pendingUploadFiles.length === 1 ? (
+                            <>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[16px] font-bold text-[#0F172A]">
+                                  Confirm File &amp; Name
+                                </span>
+                                <span className="text-[13px] font-semibold text-[#475569]">
+                                  {(pendingUploadFiles[0].size / 1024).toFixed(0)} KB
+                                </span>
+                              </div>
+                              <div>
+                                <label className="block text-[13px] font-semibold text-[#475569] mb-1.5">
+                                  File name (you can rename before uploading)
+                                </label>
+                                <div className="flex items-stretch rounded-xl border-2 border-[#CBD5E1] focus-within:border-[#4F46E5] overflow-hidden bg-white">
+                                  <input
+                                    type="text"
+                                    required
+                                    value={pendingUploadName}
+                                    onChange={(e) => setPendingUploadName(e.target.value)}
+                                    placeholder="Enter document name"
+                                    className="flex-1 min-w-0 h-[46px] px-3.5 text-[15px] focus:outline-none"
+                                  />
+                                  {splitFilename(pendingUploadFiles[0].name).ext && (
+                                    <span
+                                      aria-label="Locked file extension"
+                                      className="inline-flex items-center px-3.5 bg-[#F1F5F9] border-l border-[#E2E8F0] text-[14px] font-semibold text-[#475569] select-none shrink-0"
+                                    >
+                                      {splitFilename(pendingUploadFiles[0].name).ext}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[17px] font-bold text-[#0F172A]">
+                                  {pendingUploadFiles.length} files selected
+                                </span>
+                                <span className="text-[13px] font-semibold text-[#475569]">
+                                  {(
+                                    pendingUploadFiles.reduce((sum, f) => sum + f.size, 0) /
+                                    (1024 * 1024)
+                                  ).toFixed(1)}{" "}
+                                  MB total
+                                </span>
+                              </div>
+                              <div
+                                className={`rounded-xl bg-white border border-[#E2E8F0] p-3 space-y-1.5 ${
+                                  showAllPendingFiles ? "max-h-[260px] overflow-y-auto" : ""
+                                }`}
+                              >
+                                {(showAllPendingFiles
+                                  ? pendingUploadFiles
+                                  : pendingUploadFiles.slice(0, 5)
+                                ).map((f, idx) => (
+                                  <p
+                                    key={`${f.name}-${idx}`}
+                                    className="text-[13px] leading-snug text-[#334155] truncate"
+                                  >
+                                    {idx + 1}. {f.name}
+                                  </p>
+                                ))}
+                                {pendingUploadFiles.length > 5 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowAllPendingFiles((prev) => !prev)}
+                                    className="pt-1 text-[13px] font-semibold text-[#4F46E5] hover:underline"
+                                  >
+                                    {showAllPendingFiles
+                                      ? "Show less"
+                                      : `Show more (${pendingUploadFiles.length - 5} more)`}
+                                  </button>
+                                )}
+                              </div>
+                            </>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                            <button
+                              type="button"
+                              onClick={handleCancelPendingUpload}
+                              className="h-[44px] px-4 rounded-xl border border-[#CBD5E1] bg-white text-[14px] font-semibold text-[#334155] hover:bg-[#F1F5F9]"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={
+                                pendingUploadFiles.length === 1 && !pendingUploadName.trim()
+                              }
+                              className="h-[44px] px-5 rounded-xl bg-[#4F46E5] text-[15px] font-semibold text-white hover:bg-[#4338CA] disabled:opacity-60 inline-flex items-center gap-2"
+                            >
+                              <Upload className="w-4 h-4" />
+                              {pendingUploadFiles.length === 1
+                                ? "Upload File"
+                                : `Upload ${pendingUploadFiles.length} Files`}
+                            </button>
+                          </div>
+                        </motion.form>
                       ) : (
                         <motion.label
                           key="dropzone"
