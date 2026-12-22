@@ -99,6 +99,9 @@ export default function App() {
   const [docToRename, setDocToRename] = useState(null);
   const [renameInput, setRenameInput] = useState("");
   const [renaming, setRenaming] = useState(false);
+  const [docToMoveFolder, setDocToMoveFolder] = useState(null);
+  const [moveFolderId, setMoveFolderId] = useState("");
+  const [movingFolder, setMovingFolder] = useState(false);
   const [savingOfflineId, setSavingOfflineId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [docToDelete, setDocToDelete] = useState(null);
@@ -437,6 +440,37 @@ export default function App() {
       addToast({ type: "error", title: "Rename Failed", message: err.message });
     } finally {
       setRenaming(false);
+    }
+  }
+
+  function openMoveFolderModal(doc) {
+    setDocToMoveFolder(doc);
+    setMoveFolderId(doc.folder_id || "");
+  }
+
+  async function handleMoveFolder(e) {
+    e.preventDefault();
+    if (!docToMoveFolder || movingFolder) return;
+    try {
+      setMovingFolder(true);
+      const updated = await apiFetch(`/documents/${docToMoveFolder.id}`, getToken, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ folder_id: moveFolderId || null }),
+      });
+      setDocuments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      setDocToMoveFolder(null);
+      setMoveFolderId("");
+      const folderLabel = updated.folder_id ? folderNameById[updated.folder_id] || "Folder" : "No Folder";
+      addToast({
+        type: "success",
+        title: "Folder Updated",
+        message: `"${updated.original_filename}" moved to ${folderLabel}.`,
+      });
+    } catch (err) {
+      addToast({ type: "error", title: "Move Failed", message: err.message });
+    } finally {
+      setMovingFolder(false);
     }
   }
 
@@ -807,6 +841,19 @@ export default function App() {
     (d) => d.visibility === "FAMILY_SHARED" && !pendingDeleteIds.has(d.id)
   ).length;
   const offlineIds = new Set(offlineDocs.map((d) => d.id));
+  const totalUsedBytes = useMemo(
+    () => documents.reduce((acc, d) => acc + (Number(d.file_size) || 0), 0),
+    [documents]
+  );
+  const storageUsedText = useMemo(() => {
+    if (totalUsedBytes < 1024 * 1024) {
+      return `${Math.round(totalUsedBytes / 1024)} KB`;
+    }
+    if (totalUsedBytes < 1024 * 1024 * 1024) {
+      return `${(totalUsedBytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+    return `${(totalUsedBytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }, [totalUsedBytes]);
 
   const displayedDocs = useMemo(() => {
     const source =
@@ -1271,10 +1318,10 @@ export default function App() {
             </div>
           </div>
 
-          <div>
+          <div className="flex flex-col gap-2">
             <span
               role="status"
-              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[14px] font-semibold transition-colors ${
+              className={`inline-flex items-center gap-2 self-start px-3.5 py-1.5 rounded-full text-[14px] font-semibold transition-colors ${
                 online
                   ? "bg-[#DCFCE7] text-[#14532D]"
                   : "bg-[#FEF3C7] text-[#78350F]"
@@ -1287,6 +1334,13 @@ export default function App() {
               )}
               {online ? "Online — Vault Ready" : "Offline Mode"}
             </span>
+            <Show when="signed-in">
+              {family && (
+                <span className="text-[13px] font-semibold text-[#475569] pl-1 tabular-nums">
+                  Storage: {storageUsedText} / 10 GB
+                </span>
+              )}
+            </Show>
           </div>
 
           <Show when="signed-in">
@@ -1354,7 +1408,17 @@ export default function App() {
             Swami Nilaya
           </span>
         </div>
-        <div className="flex items-center gap-[8px] shrink-0">
+        <div className="flex items-center gap-[6px] shrink-0">
+          <Show when="signed-in">
+            {family && (
+              <span
+                title="Vault storage used out of 10 GB free limit"
+                className="inline-flex items-center px-[7px] py-[2px] rounded-full bg-[#F1F5F9] border border-[#E2E8F0] text-[11px] font-semibold text-[#334155] tabular-nums whitespace-nowrap"
+              >
+                {storageUsedText} / 10 GB
+              </span>
+            )}
+          </Show>
           <span
             className={`inline-flex items-center px-[8px] py-[2px] rounded-full text-[11px] font-semibold ${
               online ? "bg-[#DCFCE7] text-[#14532D]" : "bg-[#FEF3C7] text-[#78350F]"
@@ -1833,6 +1897,22 @@ export default function App() {
                                           </button>
                                         )}
 
+                                        {online && navView !== "OFFLINE" && isOwner && (
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            disabled={isDeleting}
+                                            onClick={() => {
+                                              setOpenMenuDocId(null);
+                                              openMoveFolderModal(doc);
+                                            }}
+                                            className="w-full px-[14px] py-[10px] text-left text-[15px] font-medium text-[#0F172A] hover:bg-[#F1F5F9] flex items-center gap-[10px]"
+                                          >
+                                            <Folder className="w-[18px] h-[18px] text-[#4F46E5]" />
+                                            Move to Folder
+                                          </button>
+                                        )}
+
                                         <button
                                           type="button"
                                           role="menuitem"
@@ -1987,6 +2067,84 @@ export default function App() {
                 >
                   {renaming && <Loader2 className="w-4 h-4 animate-spin" />}
                   {renaming ? "Saving..." : "Save Name"}
+                </button>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Move to Folder Modal (Owner / Admin Only) */}
+      <AnimatePresence>
+        {docToMoveFolder && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onClick={() => !movingFolder && setDocToMoveFolder(null)}
+          >
+            <motion.form
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={handleMoveFolder}
+              className="w-full max-w-md rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-2xl"
+            >
+              <h2 className="text-[18px] font-bold text-[#0F172A]">Add / Move to Folder</h2>
+              <p className="mt-1 text-[13px] text-[#475569] truncate">
+                {docToMoveFolder.original_filename}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2 max-h-[240px] overflow-y-auto">
+                <button
+                  type="button"
+                  onClick={() => setMoveFolderId("")}
+                  className={`px-3.5 py-2 rounded-xl border text-[14px] font-semibold transition-colors ${
+                    moveFolderId === ""
+                      ? "border-[#4F46E5] bg-[#4F46E5] text-white"
+                      : "border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#4F46E5]"
+                  }`}
+                >
+                  No Folder
+                </button>
+                {folders
+                  .filter((f) => f.visibility === docToMoveFolder.visibility)
+                  .map((f) => {
+                    const selected = moveFolderId === f.id;
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setMoveFolderId(f.id)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-[14px] font-semibold transition-colors ${
+                          selected
+                            ? "border-[#4F46E5] bg-[#4F46E5] text-white"
+                            : "border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#4F46E5]"
+                        }`}
+                      >
+                        <Folder className="w-4 h-4 shrink-0" />
+                        {f.name}
+                      </button>
+                    );
+                  })}
+              </div>
+              <div className="mt-5 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={movingFolder}
+                  onClick={() => setDocToMoveFolder(null)}
+                  className="h-[42px] px-4 rounded-xl border border-[#CBD5E1] text-[14px] font-semibold text-[#334155] hover:bg-[#F1F5F9]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={movingFolder}
+                  className="h-[42px] px-5 rounded-xl bg-[#4F46E5] text-[14px] font-semibold text-white hover:bg-[#4338CA] disabled:opacity-60 inline-flex items-center gap-2"
+                >
+                  {movingFolder && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {movingFolder ? "Saving..." : "Save Folder"}
                 </button>
               </div>
             </motion.form>

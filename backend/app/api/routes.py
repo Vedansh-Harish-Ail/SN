@@ -813,8 +813,9 @@ def update_document(
 
     if payload.original_filename is not None:
         doc.original_filename = sanitize_filename(payload.original_filename)
-    if payload.folder_id is not None:
-        get_authorized_folder(db, payload.folder_id, membership)
+    if "folder_id" in payload.model_fields_set:
+        if payload.folder_id is not None:
+            get_authorized_folder(db, payload.folder_id, membership)
         doc.folder_id = payload.folder_id
     if payload.visibility is not None:
         doc.visibility = payload.visibility
