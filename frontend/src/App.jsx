@@ -9,6 +9,7 @@ import {
 } from "@clerk/react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Camera,
   CheckCircle2,
   CloudOff,
   Download,
@@ -47,6 +48,7 @@ import {
 } from "./services/offlineStore";
 
 const DeleteConfirmModal = lazy(() => import("./components/DeleteConfirmModal"));
+const ImageToPdfStudio = lazy(() => import("./components/ImageToPdfStudio"));
 
 export default function App() {
   const { isLoaded, isSignedIn, getToken } = useAuth();
@@ -91,6 +93,7 @@ export default function App() {
   const [uploadPercent, setUploadPercent] = useState(0);
   const [uploadBatch, setUploadBatch] = useState(null);
   const [uploadSuccessName, setUploadSuccessName] = useState("");
+  const [uploadMode, setUploadMode] = useState("FILES");
   const [pendingUploadFiles, setPendingUploadFiles] = useState([]);
   const [pendingUploadName, setPendingUploadName] = useState("");
   const [showAllPendingFiles, setShowAllPendingFiles] = useState(false);
@@ -1684,6 +1687,35 @@ export default function App() {
                       </div>
                     )}
 
+                    {!uploadingFileName && !uploadSuccessName && (
+                      <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#F1F5F9] p-1">
+                        <button
+                          type="button"
+                          onClick={() => setUploadMode("FILES")}
+                          className={`min-h-[42px] rounded-lg px-3 py-2 text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                            uploadMode === "FILES"
+                              ? "bg-white text-[#0F172A] shadow-sm"
+                              : "text-[#475569] hover:text-[#0F172A]"
+                          }`}
+                        >
+                          <Upload className="w-4 h-4" />
+                          <span>Upload Files</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setUploadMode("SCAN_PDF")}
+                          className={`min-h-[42px] rounded-lg px-3 py-2 text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                            uploadMode === "SCAN_PDF"
+                              ? "bg-white text-[#4F46E5] shadow-sm"
+                              : "text-[#475569] hover:text-[#0F172A]"
+                          }`}
+                        >
+                          <Camera className="w-4 h-4" />
+                          <span>Scan / Img → PDF</span>
+                        </button>
+                      </div>
+                    )}
+
                     <AnimatePresence mode="wait">
                       {uploadSuccessName ? (
                         <UploadSuccessCheck key="success" filename={uploadSuccessName} />
@@ -1722,6 +1754,24 @@ export default function App() {
                             />
                           </div>
                         </motion.div>
+                      ) : uploadMode === "SCAN_PDF" ? (
+                        <Suspense
+                          key="scan-pdf"
+                          fallback={
+                            <div className="py-10 flex items-center justify-center gap-2 text-[14px] text-[#475569]">
+                              <Loader2 className="w-5 h-5 animate-spin text-[#4F46E5]" />
+                              Loading Camera &amp; PDF Studio...
+                            </div>
+                          }
+                        >
+                          <ImageToPdfStudio
+                            disabled={Boolean(uploadingFileName)}
+                            onUploadPdf={(pdfFile) => processFilesUpload([pdfFile])}
+                            onError={(msg) =>
+                              addToast({ type: "error", title: "PDF Studio Error", message: msg })
+                            }
+                          />
+                        </Suspense>
                       ) : pendingUploadFiles.length > 0 ? (
                         <motion.form
                           key="confirm-upload"
