@@ -100,6 +100,7 @@ export default function ImageToPdfStudio({ onUploadPdf, onError, disabled }) {
 
   // Live in-app camera state
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraStatus, setCameraStatus] = useState("starting"); // starting | ready | error
   const [facingMode, setFacingMode] = useState("environment");
   const [capturing, setCapturing] = useState(false);
   const [cameraFlash, setCameraFlash] = useState(false);
@@ -128,9 +129,11 @@ export default function ImageToPdfStudio({ onUploadPdf, onError, disabled }) {
   useEffect(() => {
     if (!cameraOpen) {
       stopCameraStream();
+      setCameraStatus("starting");
       return;
     }
     let cancelled = false;
+    setCameraStatus("starting");
     async function startStream() {
       stopCameraStream();
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -155,11 +158,13 @@ export default function ImageToPdfStudio({ onUploadPdf, onError, disabled }) {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           await videoRef.current.play().catch(() => {});
+          if (videoRef.current.videoWidth > 0) {
+            setCameraStatus("ready");
+          }
         }
       } catch {
         if (!cancelled) {
-          setCameraOpen(false);
-          nativeCameraInputRef.current?.click();
+          setCameraStatus("error");
         }
       }
     }
@@ -190,9 +195,13 @@ export default function ImageToPdfStudio({ onUploadPdf, onError, disabled }) {
       const ctx = canvas.getContext("2d");
       ctx.drawImage(video, 0, 0, width, height);
 
-      const blob = await new Promise((resolve) =>
+      let blob = await new Promise((resolve) =>
         canvas.toBlob((b) => resolve(b), "image/jpeg", 0.92)
       );
+      if (!blob) {
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+        blob = await (await fetch(dataUrl)).blob();
+      }
       if (!blob) throw new Error("Could not capture photo.");
 
       const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -627,20 +636,71 @@ export default function ImageToPdfStudio({ onUploadPdf, onError, disabled }) {
               autoPlay
               playsInline
               muted
+              onLoadedMetadata={() => setCameraStatus("ready")}
+              onPlaying={() => setCameraStatus("ready")}
               className="w-full h-full object-contain"
             />
+            {cameraStatus !== "ready" && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-5 text-center text-white bg-slate-950/85">
+                {cameraStatus === "starting" ? (
+                  <>
+                    <Loader2 className="w-8 h-8 animate-spin text-[#818CF8]" />
+                    <p className="text-[15px] font-semibold">Starting camera...</p>
+                    <p className="text-[12px] text-slate-300 max-w-xs">
+                      If Android blocks the permission popup due to a floating bubble/overlay, close the bubble or tap below:
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[15px] font-semibold text-amber-300">
+                      In-app camera permission blocked or unavailable
+                    </p>
+                    <p className="text-[12px] text-slate-300 max-w-xs">
+                      Close any floating bubbles/overlays and allow Camera, or use your phone&apos;s camera app below:
+                    </p>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCameraOpen(false);
+                    nativeCameraInputRef.current?.click();
+                  }}
+                  className="mt-1 h-[42px] px-4 rounded-xl bg-[#4F46E5] text-white text-[14px] font-semibold hover:bg-[#4338CA] inline-flex items-center gap-2"
+                >
+                  <Camera className="w-4 h-4" />
+                  Use Phone Camera App
+                </button>
+              </div>
+            )}
+            {cameraStatus === "ready" && pages.length > 0 && (
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-emerald-600/90 text-white text-[12px] font-semibold shadow">
+                {pages.length} {pages.length === 1 ? "page" : "pages"} captured
+              </div>
+            )}
             {cameraFlash && (
               <div className="absolute inset-0 bg-white/80 pointer-events-none" />
             )}
           </div>
 
-          <div className="flex items-center justify-center gap-4 pb-2">
+          <div className="flex items-center justify-center gap-5 pb-2">
             <button
               type="button"
-              disabled={capturing}
+              onClick={() => {
+                setCameraOpen(false);
+                nativeCameraInputRef.current?.click();
+              }}
+              className="h-[42px] px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[13px] font-semibold inline-flex items-center gap-1.5"
+            >
+              <Camera className="w-4 h-4" />
+              Phone Cam
+            </button>
+            <button
+              type="button"
+              disabled={capturing || cameraStatus !== "ready"}
               onClick={handleCameraShutter}
               aria-label="Capture photo"
-              className="w-[72px] h-[72px] rounded-full bg-white border-4 border-[#4F46E5] shadow-lg active:scale-90 transition flex items-center justify-center disabled:opacity-60"
+              className="w-[72px] h-[72px] rounded-full bg-white border-4 border-[#4F46E5] shadow-lg active:scale-90 transition flex items-center justify-center disabled:opacity-40"
             >
               <span className="w-[54px] h-[54px] rounded-full bg-[#4F46E5]" />
             </button>
