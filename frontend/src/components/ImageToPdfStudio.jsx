@@ -9,6 +9,7 @@ import {
   ImagePlus,
   Loader2,
   RotateCw,
+  SwitchCamera,
   Trash2,
   Upload,
   X,
@@ -97,15 +98,127 @@ export default function ImageToPdfStudio({ onUploadPdf, onError, disabled }) {
   const dragStateRef = useRef(null);
   const pagesRef = useRef([]);
 
+  // Live in-app camera state
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [facingMode, setFacingMode] = useState("environment");
+  const [capturing, setCapturing] = useState(false);
+  const [cameraFlash, setCameraFlash] = useState(false);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const nativeCameraInputRef = useRef(null);
+
   useEffect(() => {
     pagesRef.current = pages;
   }, [pages]);
 
+  function stopCameraStream() {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  }
+
   useEffect(() => {
     return () => {
+      stopCameraStream();
       pagesRef.current.forEach((p) => URL.revokeObjectURL(p.url));
     };
   }, []);
+
+  useEffect(() => {
+    if (!cameraOpen) {
+      stopCameraStream();
+      return;
+    }
+    let cancelled = false;
+    async function startStream() {
+      stopCameraStream();
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraOpen(false);
+        nativeCameraInputRef.current?.click();
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
+          audio: false,
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => {});
+        }
+      } catch {
+        if (!cancelled) {
+          setCameraOpen(false);
+          nativeCameraInputRef.current?.click();
+        }
+      }
+    }
+    startStream();
+    return () => {
+      cancelled = true;
+      stopCameraStream();
+    };
+  }, [cameraOpen, facingMode]);
+
+  async function handleCameraShutter() {
+    const video = videoRef.current;
+    if (!video || capturing) return;
+    const width = video.videoWidth;
+    const height = video.videoHeight;
+    if (!width || !height) {
+      onError?.("Camera is still starting up. Wait a moment and tap again.");
+      return;
+    }
+    try {
+      setCapturing(true);
+      setCameraFlash(true);
+      setTimeout(() => setCameraFlash(false), 180);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, width, height);
+
+      const blob = await new Promise((resolve) =>
+        canvas.toBlob((b) => resolve(b), "image/jpeg", 0.92)
+      );
+      if (!blob) throw new Error("Could not capture photo.");
+
+      const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      const file = new File([blob], `Scan_${timestamp}.jpg`, { type: "image/jpeg" });
+      const url = URL.createObjectURL(file);
+
+      setPages((prev) => {
+        const next = [
+          ...prev,
+          {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            file,
+            url,
+          },
+        ];
+        if (!pdfName.trim()) {
+          setPdfName(`Scan_${timestamp}`);
+        }
+        return next;
+      });
+    } catch (err) {
+      onError?.(err.message || "Failed to capture photo.");
+    } finally {
+      setCapturing(false);
+    }
+  }
 
   const editingPage = pages.find((p) => p.id === editingPageId) || null;
 
@@ -318,18 +431,26 @@ export default function ImageToPdfStudio({ onUploadPdf, onError, disabled }) {
     <div className="flex flex-col gap-4">
       {/* Camera + Gallery Picker Buttons */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label className="flex items-center justify-center gap-2.5 min-h-[54px] px-4 py-3 rounded-xl bg-[#4F46E5] text-white text-[15px] font-semibold cursor-pointer hover:bg-[#4338CA] active:scale-[0.98] transition">
+        <button
+          type="button"
+          disabled={disabled || buildingPdf}
+          onClick={() => setCameraOpen(true)}
+          className="flex items-center justify-center gap-2.5 min-h-[54px] px-4 py-3 rounded-xl bg-[#4F46E5] text-white text-[15px] font-semibold cursor-pointer hover:bg-[#4338CA] active:scale-[0.98] transition disabled:opacity-60"
+        >
           <Camera className="w-5 h-5 shrink-0" />
           <span>{pages.length > 0 ? "Add Page with Camera" : "Take Photo (Camera)"}</span>
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            disabled={disabled || buildingPdf}
-            onChange={handleAddImages}
-            className="hidden"
-          />
-        </label>
+        </button>
+
+        {/* Hidden native camera fallback if getUserMedia is unavailable/denied */}
+        <input
+          ref={nativeCameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          disabled={disabled || buildingPdf}
+          onChange={handleAddImages}
+          className="hidden"
+        />
 
         <label className="flex items-center justify-center gap-2.5 min-h-[54px] px-4 py-3 rounded-xl border-2 border-[#4F46E5] bg-[#EEF2FF]/60 text-[#312E81] text-[15px] font-semibold cursor-pointer hover:bg-[#EEF2FF] active:scale-[0.98] transition">
           <ImagePlus className="w-5 h-5 shrink-0" />
@@ -459,6 +580,72 @@ export default function ImageToPdfStudio({ onUploadPdf, onError, disabled }) {
               : `Create & Upload PDF (${pages.length} ${pages.length === 1 ? "page" : "pages"})`}
           </button>
         </form>
+      )}
+
+      {/* Live In-App Camera Modal */}
+      {cameraOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950 flex flex-col justify-between p-4">
+          <div className="flex items-center justify-between gap-2 text-white">
+            <span className="text-[16px] font-bold">
+              Scan Document {pages.length > 0 ? `(${pages.length} captured)` : ""}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setFacingMode((m) => (m === "environment" ? "user" : "environment"))
+                }
+                aria-label="Switch camera"
+                className="h-[40px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[13px] font-semibold inline-flex items-center gap-1.5"
+              >
+                <SwitchCamera className="w-4 h-4" />
+                Flip
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraOpen(false)}
+                className="h-[40px] px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[14px] font-semibold inline-flex items-center gap-1"
+              >
+                {pages.length > 0 ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    Done
+                  </>
+                ) : (
+                  <>
+                    <X className="w-4 h-4" />
+                    Close
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="relative flex-1 my-3 rounded-2xl overflow-hidden bg-black flex items-center justify-center">
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className="w-full h-full object-contain"
+            />
+            {cameraFlash && (
+              <div className="absolute inset-0 bg-white/80 pointer-events-none" />
+            )}
+          </div>
+
+          <div className="flex items-center justify-center gap-4 pb-2">
+            <button
+              type="button"
+              disabled={capturing}
+              onClick={handleCameraShutter}
+              aria-label="Capture photo"
+              className="w-[72px] h-[72px] rounded-full bg-white border-4 border-[#4F46E5] shadow-lg active:scale-90 transition flex items-center justify-center disabled:opacity-60"
+            >
+              <span className="w-[54px] h-[54px] rounded-full bg-[#4F46E5]" />
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Interactive Crop & Rotate Modal */}
